@@ -1,6 +1,6 @@
 # MILLION-X — prompt i specifikacija za Claude Code
 
-**Verzija 2.1** · strategije: trend-following (A), funding arbitraža (B), VWAP (C) · pripremljeno 28. 11. 2026.
+**Verzija 2.2** · strategije: trend-following (A), funding arbitraža (B), VWAP (C) · pripremljeno 28. 11. 2026., ažurirano 29. 11. 2026. (odluke vlasnika nakon Faze 0 – vidi Dodatak A)
 
 > **Za Claude Code:** ovo je glavna specifikacija projekta. Pročitaj je cijelu prije bilo kakve akcije i drži se pravila iz sekcije 0.
 
@@ -64,8 +64,8 @@ Rješenja u ovoj specifikaciji: stopovi prema volatilnosti (ATR) s minimalnom ud
 
 ## 4. Tehnologija i struktura
 
-- Python 3.11+ (ako postojeći projekt koristi drugi jezik, predloži hoćemo li ostati na njemu).
-- Exchange sloj: ccxt (ima `enableDemoTrading` za Binance) ili službeni Binance SDK (`binance-sdk-derivatives-trading-usds-futures`). Odaberi nakon što provjeriš da podržava demo endpointe, Algo Order API za stopove, nove routed WebSocket putanje i spot user data preko WebSocket API-ja (sekcija 5). Što biblioteka ne podržava, implementiraj direktnim potpisanim pozivima iza istog sučelja.
+- Python 3.11+ (ako postojeći projekt koristi drugi jezik, predloži hoćemo li ostati na njemu). Isti kod radi u Dockeru na računalu vlasnika i ugrađen u Android aplikaciju (Chaquopy) – zato pydantic 1.10 (čisti Python), a YAML i parquet su opcionalni (na Androidu JSON i .npz).
+- Exchange sloj: vlastiti adapter na httpx i websockets (odluka vlasnika, Faza 0), iza sučelja neovisnog o burzi, tako da se za Fazu 7 može dodati druga burza bez promjene strategija i risk koda.
 - pandas/numpy, pydantic (validacija configa), YAML config + `.env`, SQLite (stanje, namjere ulaza, nalozi, izvršenja, funding, vanjski tokovi), parquet (povijesni podaci), asyncio, pytest, strukturirani logovi.
 - Obavijesti: Telegram (token i chat ID u `.env`), opcionalno.
 - CLI: `download-data`, `backtest`, `paper` (signali bez naloga), `demo`, `live`, `status`, `kill`, `restart --reset-peak`, `cashflow`.
@@ -133,14 +133,16 @@ Zadane vrijednosti su u configu; mijenjam ih samo ja.
 - Dnevni limit: pad kapitala bota (realizirano + nerealizirano, korigirano za vanjske tokove) od 2% od početka UTC dana → nema novih ulaza do sljedećeg UTC dana. Postojeće pozicije vode se svojim stopovima. Obavijest.
 - Niz gubitaka: 3 uzastopna gubitna tradea u istoj strategiji → ta strategija pauzira 24 sata.
 - Drawdown od vrha kapitala (korigirano za vanjske tokove): −10% → nove pozicije upola manje, sve dok se kapital ne vrati iznad −5% od vrha; −15% → kill switch.
-- Kill switch (i komanda `kill`, koja radi kao zaseban proces): otkaži sve obične i algo naloge na svim simbolima, zatvori sve pozicije `reduceOnly` nalozima (arbitražu obje noge zajedno), REST-om provjeri da nema ni pozicija ni naloga, zaustavi bot. Ponovno pokretanje samo izričitom komandom vlasnika `restart --reset-peak`, koja se logira, resetira vrh kapitala i kreće s pola rizika.
+- Kill switch (i komanda `kill`, koja radi kao zaseban proces): otkaži sve obične i algo naloge na svim simbolima, zatvori sve pozicije `reduceOnly` nalozima (arbitražu obje noge zajedno), REST-om provjeri da nema ni pozicija ni naloga, zaustavi bot. Ponovno pokretanje samo izričitom komandom vlasnika `restart --reset-peak`, koja se logira, resetira vrh kapitala i kreće s pola rizika. Pola rizika traje dok kapital ne naraste 5 % iznad vrijednosti pri restartu (config `restart_half_risk_until_gain_pct`); ranije vraćanje na puni rizik samo komandom vlasnika.
 - Uvijek zabranjeno: martingale, dokupljivanje gubitne pozicije (averaging down), pomicanje stopa dalje od cijene, povećanje rizika nakon gubitka.
 - Nema pozicije bez stopa (A i C): odmah nakon izvršenja ulaza postavi stop na burzi. Ako stop nije potvrđen u 10 sekundi, ili burza vrati -2021 → odmah zatvori poziciju `reduceOnly` market nalogom i javi grešku. Za B vrijedi 8.4: short noga ima fiksni zaštitni stop uz isto pravilo od 10 sekundi, spot noga nema stop.
-- Ako `ALGO_UPDATE` javi da je stop odbijen, istekao ili otkazan bez naše akcije → odmah postavi novi stop ili zatvori poziciju.
+- Ako `ALGO_UPDATE` (ili `CONDITIONAL_ORDER_TRIGGER_REJECT`, koji dokumentacija još navodi) javi da je stop odbijen, istekao ili otkazan bez naše akcije → odmah postavi novi stop ili zatvori poziciju.
+- Greška -1008 pri postavljanju algo stopa tretira se kao neuspjeh stopa: pozicija se odmah zatvara `reduceOnly` market nalogom (algo endpoint nije na popisu izuzeća od -1008).
 - Svaki nalog koji nije ulaz (stop, TP, time stop, signalni izlaz, zatvaranje u 23:55, kill switch, smanjenje noge B) šalje se s `reduceOnly=true`, a količina se uzima iz stvarne pozicije na burzi (positionRisk / `ACCOUNT_UPDATE`), nikad iz lokalnog stanja. Tako zakašnjeli izlaz nikad ne može otvoriti suprotnu poziciju.
 - Greška -2022 kod izlaza znači "pozicija je možda već zatvorena": prvo rekoncilijacija, bez slijepog ponavljanja.
 - Kad pozicija padne na 0: otkaži sve preostale obične i algo naloge na tom simbolu i potvrdi da ih nema; tek tada simbol smije u novi ulaz.
 - Idempotentnost ulaza: prije slanja spremi namjeru ulaza u SQLite s determinističkim ID-om (strategija + simbol + vrijeme zatvaranja signalne svijeće). Client ID je jedinstven samo među otvorenim nalozima, pa izvršeni market ulaz nikad ne šalji ponovno naslijepo: kod timeouta, prekida veze ili HTTP 503 prvo provjeri nalog (`origClientOrderId`) i poziciju. Najviše jedan ulaz po (strategija, simbol, signalna svijeća); dok je ulaz u tijeku, simbol je zaključan.
+- Provjera pri pokretanju (vlasnik, Faza 0): ako na računu postoje pozicije ili nalozi (futures, algo ili spot) koje bot nije otvorio – vlasništvo se utvrđuje iz SQLite zapisa bota, ne iz prefiksa ID-a – ili provjera ne uspije, bot ne trguje i šalje upozorenje.
 - Rekoncilijacija pri pokretanju i svakih 5 minuta: burza je izvor istine. Učitaj pozicije i otvorene (i algo) naloge; poziciji bez stopa odmah postavi stop; naloge bez pozicije otkaži; ako je pozicija veća od očekivane → obavijest i nema novih ulaza na tom simbolu dok to ne riješim.
 - Kočnice: najviše 30 naloga u minuti, najviše 2 ulaza po simbolu dnevno za A i 4 za C, plaćeni fee u danu ≤ 0,3% kapitala bota → pauza i obavijest (sve u configu).
 - Svježina podataka: watchdog po streamu. Ako kline ili markPrice stream ne javi ništa 60 sekundi, ili zatvorena svijeća ne stigne minutu nakon očekivanog vremena → nema novih ulaza dok se podaci ne popune iz REST-a. Nakon pokretanja nema trgovanja dok stvarno ne stignu kline, markPrice i user data event. Nakon 5 uzastopnih API grešaka → pauza i obavijest.
@@ -173,7 +175,7 @@ Ovo je najvažniji dio: gubici moraju biti mali i unaprijed poznati, a dobit se 
 4. **Trailing stop (Chandelier)** — za long: najviši high od ulaza − k × ATR; za short: najniži low od ulaza + k × ATR. A: k = 3, ATR(22, 4h); C1: k = 2, ATR(14, 15m). Aktivan je od ulaza: dok Chandelier razina ne prestigne trenutni stop, ništa ne mijenja; nakon djelomičnog TP-a ostatak nastavlja po istom pravilu. Ažurira se samo na zatvaranju svijeće i nikad se ne pomiče protiv pozicije: za long novi stop = max(trenutni stop, Chandelier razina), za short min(…).
 5. **Zamjena stopa** (breakeven i trailing) — postavi novi stop, a stari otkaži tek kad je novi potvrđen (REST odgovor i `ALGO_UPDATE` status NEW). Ako Binance odbije drugi `reduceOnly` stop (-2022), koristi postupak otkaži-pa-postavi; ako novi stop tada ne prođe → odmah zatvori poziciju `reduceOnly` market nalogom. Koji postupak Binance prihvaća, utvrdi integracijskim testom u demo načinu.
 6. **Već prijeđena razina** — ako nova razina stopa nije sa zaštitne strane mark cijene uz mali buffer (config), odmah izađi `reduceOnly` market nalogom. Backtest to modelira isto: izlaz na otvaranju sljedeće svijeće + slippage stopa.
-7. **Time stop** — ako nijedno zatvaranje unutar N svijeća od ulaza ne dosegne +0,5R, izađi (A: 20 svijeća 4h; C1: 16 svijeća 15m; C2: 8 svijeća 15m).
+7. **Time stop** — ako nijedno zatvaranje unutar N svijeća od ulaza ne dosegne +0,5R, izađi (A: 20 svijeća 4h; C1: 16 svijeća 15m; C2: 8 svijeća 15m). Vrijedi samo za prvih N svijeća: čim jedno zatvaranje dosegne +0,5R, time stop je za taj trade trajno isključen.
 8. **Signalni izlazi** — specifični za strategiju (8.2, 8.3).
 9. **Funding izlaz** — ako otvorena pozicija plaća funding veći od 100% godišnje dva obračuna zaredom, zatvori je.
 10. **Prisilni izlazi** — kill switch, zatvaranje C u 23:55 UTC, najava delistinga simbola.
@@ -311,7 +313,7 @@ Napomena: s regular fee stopama prilike će biti rijetke, a funding na velikim c
 | B | bez varijanti |
 
 **Validacija**
-- In-sample 2020–2023, out-of-sample (OOS) od 2024. do danas. OOS se ne gleda dok se parametri ne zamrznu.
+- In-sample 2020–2023, out-of-sample (OOS) od 2024. do danas. OOS se ne gleda dok se parametri ne zamrznu. SOLUSDT perp postoji od rujna 2020., pa uz 365 dana zagrijavanja za A njegov in-sample počinje krajem 2021. (odobreno).
 - Walk-forward na in-sample dijelu.
 - Osjetljivost: rezultat mora biti stabilan i za susjedne vrijednosti parametara, ne samo u jednoj točki.
 - Monte Carlo: bootstrap tradeova s ponavljanjem (ne samo promjena redoslijeda), po strategiji, te simulacija portfelja s pravilima prepolovljenja i kill switcha.
@@ -347,7 +349,7 @@ Ako strategija padne samo na drawdownu, smiješ predložiti manji rizik po trade
 - **Faza 4 — strategija C (VWAP)** + backtest izvještaj.
 - **Faza 5 — strategija B** + backtest izvještaj.
 - **Faza 6 — izvršenje uživo bez rizika:** order manager, rekoncilijacija, watchdogovi, kill switch; zatim `paper` na live podacima (bez naloga) 1 tjedan, pa `demo` na Binance Demo Tradingu najmanje 4 tjedna, uz usporedbu s backtestom.
-- **Faza 7 — live, samo uz moje izričito odobrenje:** `--live` flag i potvrda pri pokretanju, isti limiti kao u demo. Plan skaliranja:
+- **Faza 7 — live, samo uz moje izričito odobrenje:** `--live` flag i potvrda pri pokretanju, isti limiti kao u demo. Live na Binanceu iz Hrvatske možda neće biti moguć (MiCA); o burzi za Fazu 7 odlučuje se tek kad neka strategija prođe testove. Plan skaliranja:
   - Početak: mali dio planiranog kapitala (`capital_cap` u configu) i rizik po tradeu upola od zadanog (A 0,2%, C 0,1%); B najviše 2 simbola.
   - Raspon za usporedbu: bootstrap iz OOS tradeova, po strategiji, s uzorcima iste duljine kao live zapis.
   - Povećanje na zadani rizik tek nakon najmanje 50 live tradeova (A + C) i 2 mjeseca, ako expectancy nije ispod 5. percentila i drawdown nije iznad 95. percentila tog raspona. Svako daljnje povećanje odlučujem ja; tvrdi maksimum iz sekcije 6 ostaje.
@@ -363,3 +365,37 @@ Ako strategija padne samo na drawdownu, smiješ predložiti manji rizik po trade
 ## 15. Posebno se posveti ulaznoj i izlaznoj strategiji da gubitke svedemo na minimum a dobitke na maximum
 
 Nakon čitanja ove datoteke javi: kako si je razumio (5–10 točaka), što si našao u repozitoriju, što se u Binance dokumentaciji razlikuje od sekcije 5, plan za Fazu 1 i pitanja za mene.
+
+---
+
+## Dodatak A: odluke vlasnika i izmjene nakon Faze 0 (29. 11. 2026.)
+
+**Odluke vlasnika**
+1. Kod je u novom paketu `bot/` u repozitoriju `million-x` (grana od `main`); stari `backend/` ostaje netaknut.
+2. Integracijske testove, `paper` i `demo` vlasnik pokreće na svom računalu u Hrvatskoj (Docker). Geo-ograničenja se ne zaobilaze (bez VPN-a, servera u drugoj zemlji i sl.).
+3. Android aplikacija (`android-bot/`, gradi se preko GitHub Actionsa): bot radi na mobitelu (ugrađeni Python, Chaquopy); na njoj vlasnik testira sve.
+4. TIS carry bot se gasi na demo računu tijekom testiranja; bot pri svakom pokretanju provjerava strane pozicije/naloge (sekcija 6).
+5. MiCA: prihvaćeno da live na Binanceu iz Hrvatske možda neće biti moguć; exchange sloj je iza sučelja.
+6. Strategija A testira se točno po specifikaciji, bez prilagodbi zbog ranijeg istraživanja v2.3; izvještaj je uspoređuje s v2.3 i objašnjava razlike.
+7. Pola rizika nakon `restart --reset-peak` traje dok kapital ne naraste 5 % iznad vrijednosti pri restartu (sekcija 6).
+8. Time stop vrijedi samo za prvih N svijeća i trajno se isključuje nakon prvog zatvaranja na +0,5R (7.2).
+9. `capital_cap` = 5000 USDT za demo; stvarni demo saldo čita se s računa. Telegram obavijesti od početka.
+
+**Tehničke odluke (prijedlozi iz Faze 0, odobreni)**
+- -1008 na algo stopu = neuspjeh stopa → zatvaranje `reduceOnly` market nalogom.
+- Obrađuju se i `ALGO_UPDATE` i `CONDITIONAL_ORDER_TRIGGER_REJECT`.
+- -4045 (najveći broj stopova po simbolu) utvrđuje se testom u demo načinu.
+- Univerzum: whitelist `contractType == PERPETUAL` i `underlyingType == COIN` (uz USDT kvotu i status TRADING), provjerena na stvarnom `exchangeInfo` u integracijskom testu.
+- Spot potpis: payload se percent-encodira prije potpisivanja (spot changelog 2025-12-17).
+- Spot market nalog koji istekne (`EXPIRED`, `expiryReason`, npr. Price Range pravilo) = neuspjeh noge strategije B.
+- Vlastiti adapter na httpx i websockets.
+
+**Razlike dokumentacije u odnosu na sekciju 5 (provjereno 28. 11. 2026.)**
+- `CONDITIONAL_ORDER_TRIGGER_REJECT`: za USDⓈ-M ukinut 15. 12. 2025., ali ga stranica user data streama i dalje navodi; COIN-M ga je ponovno uveo 27. 11. 2026.
+- `closePosition` + `reduceOnly`: stranica algo naloga kaže da se ne šalju zajedno, a greška -4138 kaže suprotno. Bot ne koristi `closePosition`.
+- Izuzeće od -1008 (close-position, reduce-only, cancel) navedeno je za `/fapi/v1/order` i `batchOrders`, ne za `algoOrder`.
+- Routed putanje (`/public`, `/market`, `/private`) za `demo-fstream.binance.com` nisu dokumentirane; integracijski test ih provjerava i uspoređuje sa starim URL-om.
+- `fundingRate` ima polje `rateType` (Regular/Special), income ima tip `SPECIAL_FUNDING_FEE` (TradFi dividende), a `ACCOUNT_UPDATE` ima polje `S` kod `FUNDING_FEE`.
+- Spot: filtri `MIN_NOTIONAL`/`NOTIONAL` koriste referentnu cijenu; postoji novi status simbola `CANCEL_ONLY`; Spot Demo Mode nema dokumentiran `/sapi` host (transfer i apiRestrictions – test provjerava).
+- Povijest na burzi: `userTrades` 3 mjeseca, `historicalTrades` 1 mjesec, `aggTrades` 48 h.
+- data.binance.vision: spot arhive od 2025. imaju vremena u mikrosekundama (bot ih pretvara u ms); funding arhive su samo mjesečne, pa se funding za tekući mjesec dohvaća s REST-a.

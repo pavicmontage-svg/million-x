@@ -1,0 +1,97 @@
+name: mxbot
+
+# New bot (bot/) + its Android app (android-bot/). Independent of the old build.yml.
+on:
+  push:
+    paths:
+      - "bot/**"
+      - "android-bot/**"
+      - ".github/workflows/mxbot.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  python-tests:
+    name: tests (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: desktop-latest
+            python: "3.12"
+            install: pip install -e "bot[data,yaml,dev]"
+          # exactly the package versions the Android app gets from Chaquopy (no pyarrow, no PyYAML)
+          - name: android-versions
+            python: "3.12"
+            install: pip install -r bot/requirements-android.txt pytest pytest-asyncio && pip install --no-deps -e bot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: ${{ matrix.install }}
+      - run: python -m pytest -v bot/tests
+      - name: Docker image builds
+        if: matrix.name == 'desktop-latest'
+        run: docker build -t mxbot:ci bot && docker run --rm mxbot:ci --help
+
+  apk:
+    needs: python-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: android-bot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"     # Chaquopy needs a build Python of the same version
+      - name: Signing key from secrets (optional)
+        env:
+          KS_B64: ${{ secrets.MXBOT_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/mxbot.jks"
+            echo "MXBOT_KEYSTORE_FILE=$RUNNER_TEMP/mxbot.jks" >> "$GITHUB_ENV"
+            echo "SIGNED=1" >> "$GITHUB_ENV"
+          else
+            echo "No MXBOT_KEYSTORE_B64 secret: building a debug-signed APK."
+          fi
+      - name: Build APK
+        env:
+          MXBOT_KEYSTORE_PASSWORD: ${{ secrets.MXBOT_KEYSTORE_PASSWORD }}
+          MXBOT_KEY_ALIAS: ${{ secrets.MXBOT_KEY_ALIAS }}
+          MXBOT_KEY_PASSWORD: ${{ secrets.MXBOT_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          if [ "${SIGNED:-0}" = "1" ]; then
+            ./gradlew --no-daemon assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/MillionX-Bot.apk"
+          else
+            ./gradlew --no-daemon assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/MillionX-Bot.apk"
+          fi
+          ls -la "$RUNNER_TEMP/MillionX-Bot.apk"
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true     # the account's artifact quota may be full; the release below also has the APK
+        with:
+          name: MillionX-Bot-apk
+          path: ${{ runner.temp }}/MillionX-Bot.apk
+      - name: Publish APK as a pre-release (download on the phone from GitHub -> Releases)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="mxbot-android-${GITHUB_RUN_NUMBER}"
+          if [ "${SIGNED:-0}" = "1" ]; then KIND="potpisan tvojim ključem (nadogradnje rade bez deinstalacije)";
+          else KIND="DEBUG potpis (bez tvog ključa): prije instalacije nove verzije možda treba deinstalirati staru"; fi
+          NOTES="MILLION-X Bot (Android, samo Binance DEMO). Grana ${GITHUB_REF_NAME}, commit ${GITHUB_SHA::7}. APK: ${KIND}."
+          gh release create "$TAG" "$RUNNER_TEMP/MillionX-Bot.apk" --prerelease \
+            --target "$GITHUB_SHA" --title "MILLION-X Bot Android #${GITHUB_RUN_NUMBER}" --notes "$NOTES"
