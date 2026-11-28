@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mxbot"
+version = "0.1.0"
+description = "MILLION-X trading bot (strategies A/B/C) for Binance USD-M futures and spot"
+requires-python = ">=3.11"
+# Versions are chosen so the same code runs in Docker (CPython) and inside the
+# Android app (Chaquopy). Chaquopy has no pydantic-core, pyarrow or PyYAML wheels,
+# so pydantic 1.10 (pure Python) is used and parquet/YAML are optional.
+dependencies = [
+  "httpx>=0.27,<0.30",
+  "websockets>=13,<18",
+  "pydantic>=1.10.27,<2",
+  "tzdata>=2024.1",
+]
+
+[project.optional-dependencies]
+data = ["numpy>=1.26", "pandas>=2.1", "pyarrow>=15"]
+yaml = ["pyyaml>=6"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[project.scripts]
+mxbot = "mxbot.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+mxbot = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["network: test needs internet access to data.binance.vision"]
