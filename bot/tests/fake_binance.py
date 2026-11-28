@@ -43,6 +43,7 @@ class FakeBinance:
     income_rows: list[dict] = field(default_factory=list)
     mark_price: Decimal = Decimal("50000")
     _ids: Any = field(default_factory=lambda: itertools.count(1000))
+    extra_routes: dict[tuple[str, str], Callable[[dict], Any]] = field(default_factory=dict)
 
     def add_injection(self, method: str, path: str, inj: Injected, times: int = 1) -> None:
         for _ in range(times):
@@ -89,6 +90,9 @@ class FakeBinance:
 
     # ---- routes -------------------------------------------------------------
     def _route(self, method: str, path: str, p: dict) -> httpx.Response:
+        if (method, path) in self.extra_routes:
+            out = self.extra_routes[(method, path)](p)
+            return out if isinstance(out, httpx.Response) else self._ok(out)
         h: Optional[Callable[[dict], httpx.Response]] = {
             ("GET", "/fapi/v1/time"): lambda _: self._ok({"serverTime": self.server_time}),
             ("GET", "/api/v3/time"): lambda _: self._ok({"serverTime": self.server_time}),
