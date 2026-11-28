@@ -1,0 +1,17 @@
+# Usage (see docs/UPUTE_DOCKER.md):
+#   docker compose build
+#   docker compose run --rm mxbot integration-test            # read-only checks
+#   docker compose run --rm mxbot integration-test --orders   # + order tests on the DEMO account
+services:
+  mxbot:
+    build: .
+    image: mxbot:0.1.0
+    env_file: .env
+    # Linux: run with your own user id so files in ./data belong to you (the scripts set these)
+    user: "${MXBOT_UID:-1000}:${MXBOT_GID:-1000}"
+    volumes:
+      - ./data:/app/data
+      - ./config:/app/config:ro
+    stdin_open: true
+    tty: true
+    restart: "no"
