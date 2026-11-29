@@ -245,3 +245,45 @@ async def test_order_rate_brake_blocks_entries_not_stops(tmp_path):
     assert lp is not None and om.entries_braked()
     assert await _enter(om, signal_ms=2) is None                  # new entry refused
     assert await om.replace_stop(lp, 49500)                       # protective order still allowed
+
+
+async def test_reconcile_restores_missing_stop_and_records_exchange_close(tmp_path):
+    from mxbot.config import Secrets, load_settings
+    from mxbot.live.runtime import BotRuntime
+    from mxbot.risk import GovernorConfig, RiskGovernor
+    s = load_settings(overrides={"general": {"data_dir": str(tmp_path)},
+                                 "strategy_a": {"enabled": True, "symbols": ["BTCUSDT"]}})
+    om, f = _om(tmp_path)
+    lp = await _enter(om)
+    # simulate a restart: a new runtime loads the position from SQLite
+    rt = BotRuntime(s, Secrets(), "demo", notifier=ConsoleNotifier())
+    rt.f, rt.store, rt.live, rt.exec = f, om.store, LiveState(om.store), om
+    rt.gov = RiskGovernor(GovernorConfig(), 10_000, 0)
+    om.on_trade = rt._on_trade_closed
+    for row in rt.live.open_positions():
+        from mxbot.live.orders import LivePosition
+        rt.positions[row["symbol"]] = LivePosition.from_state(row["id"], row["state"])
+    # the stop disappeared while the bot was down
+    await f.cancel_algo_order(lp.stop_cid)
+    assert not await f.open_algo_orders("BTCUSDT")
+    await rt.reconcile_all()
+    stops = await f.open_algo_orders("BTCUSDT")
+    assert len(stops) == 1 and stops[0].quantity == D("0.012")
+    # the exchange then closes the position via the stop -> reconcile records the trade
+    f.trigger_stop("BTCUSDT")
+    await rt.reconcile_symbol("BTCUSDT")
+    assert "BTCUSDT" not in rt.positions and rt.live.trades()[-1]["reason"] == "closed_on_exchange"
+    assert not rt.live.open_positions()
+
+
+async def test_reconcile_flags_foreign_position(tmp_path):
+    from mxbot.config import Secrets, load_settings
+    from mxbot.live.runtime import BotRuntime
+    s = load_settings(overrides={"general": {"data_dir": str(tmp_path)},
+                                 "strategy_a": {"enabled": True, "symbols": ["BTCUSDT"]}})
+    om, f = _om(tmp_path)
+    f.pos["ETHUSDT"] = D("1")                     # opened by someone else
+    rt = BotRuntime(s, Secrets(), "demo", notifier=ConsoleNotifier())
+    rt.f, rt.store, rt.live, rt.exec = f, om.store, LiveState(om.store), om
+    await rt.reconcile_all()
+    assert rt.blocked_reason and "ETHUSDT" in rt.blocked_reason

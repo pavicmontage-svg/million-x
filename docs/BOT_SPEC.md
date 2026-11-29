@@ -399,3 +399,42 @@ Nakon čitanja ove datoteke javi: kako si je razumio (5–10 točaka), što si n
 - Spot: filtri `MIN_NOTIONAL`/`NOTIONAL` koriste referentnu cijenu; postoji novi status simbola `CANCEL_ONLY`; Spot Demo Mode nema dokumentiran `/sapi` host (transfer i apiRestrictions – test provjerava).
 - Povijest na burzi: `userTrades` 3 mjeseca, `historicalTrades` 1 mjesec, `aggTrades` 48 h.
 - data.binance.vision: spot arhive od 2025. imaju vremena u mikrosekundama (bot ih pretvara u ms); funding arhive su samo mjesečne, pa se funding za tekući mjesec dohvaća s REST-a.
+
+---
+
+## Dodatak B: rezultati Faza 2–6 (29. 11. 2026.)
+
+Izvještaji (generirani kodom, brojevi nisu ručno upisani): `docs/reports/strategy_a/`, `docs/reports/strategy_c/`, `docs/reports/strategy_b/`, `docs/reports/portfolio/`. Ponovno generiranje: `mxbot backtest --strategy all --out ../docs/reports`.
+
+| Strategija | Presuda (OOS 2024 →, nakon svih troškova) | Config |
+|---|---|---|
+| A | **prolazi tijesno**: 175 tradeova, expectancy +0,17R, PF 1,31, max DD 6,4 %, CAGR ≈ 3,9 % | `enabled: true` (demo) |
+| C1 | ne prolazi (expectancy < 0, PF < 1,3) | `enabled: false` |
+| C2 | ne prolazi (premalo tradeova, expectancy < 0) | `enabled: false` |
+| B | vidi `docs/reports/strategy_b/REPORT.md` | prema presudi |
+| Portfelj | Monte Carlo p95 max DD < 15 % → prolazi | – |
+
+**Napomene (iskreno)**
+- A je jedina uključena strategija, a prednost joj je mala: u 5 % Monte Carlo simulacija iste duljine rezultat je gubitak. Demo (najmanje 4 tjedna) i plan skaliranja iz Faze 7 služe upravo da se to provjeri.
+- Uz zadane limite ukupni limit otvorenog rizika (2 %) ne može proraditi, jer je limit po smjeru 0,9 %, a 2 × 0,9 < 2. Ostaje kao sigurnosna mreža za slučaj promjene postavki.
+- Backtest ne koristi `capital_cap`, tako da se vidi compounding. Live sizing koristi min(kapital, `capital_cap`).
+- Filtar likvidnosti iz knjige naloga u backtestu nema podataka i smatra se zadovoljenim. Uživo se provjerava stvarna dubina knjige.
+
+**Faza 6 – izvršenje (implementirano)**
+- Runtime `mxbot paper|demo` (`bot/src/mxbot/live/`) koristi iste funkcije signala, izlaza i rizika kao backtest.
+- Order manager:
+  - namjera ulaza bilježi se u SQLite prije slanja;
+  - nalog s izgubljenim odgovorom traži se na burzi, a ne šalje ponovno;
+  - stop mora biti na burzi u roku od 10 s, inače se pozicija zatvara; isto vrijedi za greške -2021 i -1008 na stopu;
+  - stop se mijenja tako da se postavi novi pa otkaže stari, a ako Binance odbije drugi stop (-2022), prvo se otkaže stari;
+  - svi izlazi su `reduceOnly` s količinom pročitanom s burze;
+  - kad pozicija padne na 0, otkazuju se svi preostali nalozi i to se provjerava.
+- Rekoncilijacija se radi pri pokretanju, svakih 5 minuta i na svaki user-data event.
+- Watchdog svježine podataka (60 s): zakašnjela svijeća dopunjava se s REST-a.
+- Prije trgovanja mora stvarno stići user-data event; dokazuje ga `ACCOUNT_CONFIG_UPDATE` nakon postavljanja poluge.
+- Kočnice: najviše 30 naloga u minuti, 2 ulaza dnevno po simbolu za A i ograničenje fee-a; tu su i dnevni limit, niz gubitaka, drawdown pravila i kill switch (u botu i kao zaseban proces `mxbot kill`).
+- Ostale naredbe: `status`, `cashflow`, `restart --reset-peak`; vanjski heartbeat `watchdog`; dnevni izvještaj u 00:05 UTC.
+- Android aplikacija ima karticu „Bot“: paper ili demo 24/7 u foreground servisu, status i KILL.
+- C i B nemaju live izvršenje jer nisu prošle validaciju; runtime se odbija pokrenuti ako su uključene.
+
+**Što ostaje vlasniku:** integracijski test na demo računu, zatim paper 1 tjedan i demo najmanje 4 tjedna (Docker ili Android). Faza 7 (live) i dalje traži izričito odobrenje, kao i odluku o burzi.

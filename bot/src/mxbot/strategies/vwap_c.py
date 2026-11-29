@@ -189,7 +189,9 @@ def signals(symbol: str, t15, o, h, l, c, v, f: CFeatures, p: CParams) -> dict[i
                 else:
                     t0 = touch[side]
                     if t0 is not None and j - t0 > p.c1_setup_max_bars:
+                        # expired: a new setup needs a fresh close beyond the VWAP first
                         touch[side] = t0 = None
+                        armed[side] = False
                     if t0 is None and armed[side] and ((l[j] <= vw) if side > 0 else (h[j] >= vw)):
                         touch[side] = t0 = j
                         ext[side] = l[j] if side > 0 else h[j]
