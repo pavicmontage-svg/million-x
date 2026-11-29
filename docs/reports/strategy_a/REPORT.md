@@ -1,10 +1,17 @@
 # Strategija A – trend-following 4h: backtest i validacija
 
-*Generirano 2026-11-29T00:45:59+00:00 iz `mxbot backtest --strategy A`. Brojevi nisu ručno upisani.*
+*Generirano 2026-11-29T01:11:22+00:00 iz `mxbot backtest --strategy A`. Brojevi nisu ručno upisani.*
 
 ## Presuda
 
-**PROLAZI** kriterije iz sekcije 10 na OOS dijelu (2024 → danas, nakon svih troškova, rizik 0.4 % po tradeu). U configu ostaje `strategy_a.enabled: true – uključuje vlasnik`.
+**PROLAZI** kriterije iz sekcije 10 na OOS dijelu (2024 → danas, nakon svih troškova, rizik 0.4 % po tradeu). Zato je u `config/settings.yaml` postavljeno `strategy_a.enabled: true` (radi samo na DEMO-u; live ostaje zaključan do Faze 7).
+
+**Iskreno o rezultatu:**
+- profit factor 1.31 je tek malo iznad praga 1,3, a prednost je mala (expectancy 0.167 R po tradeu);
+- uz rizik 0,4 % po tradeu to je CAGR 3.93 % – bot neće brzo povećavati kapital;
+- u 5 % Monte Carlo simulacija iste duljine rezultat je -1.83 % (gubitak je realna mogućnost);
+- walk-forward unutar in-sample dijela nije pokazao da bi odabir varijante pomogao (vidi 2.), pa ostaje osnovna postavka;
+- demo nije live: Binance upozorava da demo tržišni podaci nisu jednaki stvarnima (sekcija 5).
 
 | Postavka | Tradeova | Expectancy (R) | PF | Win % | Max DD % | CAGR % | Sharpe | Fee (USDT) | Funding (USDT) |
 |---|---|---|---|---|---|---|---|---|---|
