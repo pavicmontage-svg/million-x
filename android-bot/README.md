@@ -36,23 +36,14 @@ Za rad 24/7 na mobitelu u postavkama Androida isključi optimizaciju baterije za
 
 Bez tvog ključa CI potpisuje APK privremenim debug ključem. Svaki build tada može imati drugi ključ, pa za novu verziju možda treba deinstalirati staru i ponovno upisati API ključ.
 
-Ako želiš stalni ključ, napravi ga jednom na svom računalu (Docker, bez instalacije Jave):
+Ako želiš stalni ključ, napravi ga jednom na svom računalu (treba ti Docker). Skripta ključ sprema izvan repozitorija i ispisuje vrijednosti za GitHub:
 
-```bash
-docker run --rm -it -v "$PWD:/k" -w /k eclipse-temurin:17 \
-  keytool -genkeypair -v -keystore mxbot.jks -alias mxbot -keyalg RSA -keysize 4096 -validity 10000
-```
+- Windows: `powershell -ExecutionPolicy Bypass -File .\android-bot\scripts\new-signing-key.ps1`
+- Linux / macOS: `./android-bot/scripts/new-signing-key.sh`
 
-Zatim u GitHubu otvori *Settings → Secrets and variables → Actions* i dodaj:
+Zatim u GitHubu otvori *Settings → Secrets and variables → Actions* i dodaj 4 secreta iz datoteke `mxbot-signing/GITHUB-SECRETS.txt`: `MXBOT_KEYSTORE_B64`, `MXBOT_KEYSTORE_PASSWORD`, `MXBOT_KEY_ALIAS`, `MXBOT_KEY_PASSWORD`.
 
-| Secret | Vrijednost |
-|---|---|
-| `MXBOT_KEYSTORE_B64` | base64 datoteke `mxbot.jks` (PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("mxbot.jks"))`, Linux: `base64 -w0 mxbot.jks`) |
-| `MXBOT_KEYSTORE_PASSWORD` | lozinka keystorea |
-| `MXBOT_KEY_ALIAS` | `mxbot` |
-| `MXBOT_KEY_PASSWORD` | lozinka ključa |
-
-`mxbot.jks` čuvaj izvan gita. Bez njega se aplikacija ne može nadograditi.
+`mxbot-release.jks` čuvaj izvan gita. Bez njega se aplikacija ne može nadograditi.
 
 ## Build lokalno
 

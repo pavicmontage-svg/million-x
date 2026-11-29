@@ -14,7 +14,7 @@ android {
         minSdk = 30
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "0.3.0"
+        versionName = "0.3.1"
         // arm64-v8a = real phones (S25 Ultra). Override with -PmxAbis=arm64-v8a,x86_64 for an emulator.
         val abis = (project.findProperty("mxAbis") as String? ?: "arm64-v8a").split(",").map { it.trim() }
         ndk { abiFilters += abis }

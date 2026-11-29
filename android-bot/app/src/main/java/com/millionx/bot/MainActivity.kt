@@ -87,7 +87,7 @@ private fun App() {
         ) {
             Spacer(Modifier.height(12.dp))
             Text("MILLION-X Bot", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text("v0.3.0 · strategija A · paper / Binance DEMO · live zaključan", color = Muted, fontSize = 13.sp)
+            Text("v0.3.1 · strategija A · paper / Binance DEMO · live zaključan", color = Muted, fontSize = 13.sp)
             Spacer(Modifier.height(12.dp))
             when (tab) {
                 Tab.STATUS -> StatusScreen()

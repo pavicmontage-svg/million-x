@@ -58,10 +58,14 @@ class SecureStore(context: Context) {
 
     fun has(name: String) = prefs.contains(name)
 
-    /** Same names as the bot's .env, so the Python side reads them unchanged. */
-    fun secretsJson(): String = JSONObject().apply {
-        for (n in NAMES) put(n, get(n))
-    }.toString()
+    /** Same names as the bot's .env, so the Python side reads them unchanged.
+     *  Note: built without `apply {}` - inside it `get(n)` would resolve to JSONObject.get(),
+     *  which throws for a missing key (bug in v0.3.0). */
+    fun secretsJson(): String {
+        val out = JSONObject()
+        for (n in NAMES) out.put(n, this.get(n))
+        return out.toString()
+    }
 
     companion object {
         const val DEMO_KEY = "BINANCE_DEMO_API_KEY"
