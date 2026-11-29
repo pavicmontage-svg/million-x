@@ -25,10 +25,16 @@ NOT_YET: dict[str, str] = {}
 
 
 def _default_config() -> Optional[str]:
-    for p in ("config/settings.yaml", "config/settings.json"):
-        if Path(p).exists():
-            return p
-    return None
+    if Path("config/settings.json").exists():
+        return "config/settings.json"
+    if Path("config/settings.yaml").exists():
+        try:
+            import yaml  # noqa: F401
+            return "config/settings.yaml"
+        except ImportError:
+            pass
+    # no file / no PyYAML: the packaged copy of config/settings.yaml (kept equal by a test)
+    return "packaged"
 
 
 def load(args: argparse.Namespace) -> tuple[Settings, Secrets]:
