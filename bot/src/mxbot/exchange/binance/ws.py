@@ -30,7 +30,8 @@ log = logging.getLogger("mxbot.exchange.ws")
 
 # Events requested on /private. ALGO_UPDATE carries stop status and trigger rejections;
 # CONDITIONAL_ORDER_TRIGGER_REJECT is still listed in the docs, so it is handled too.
-FUTURES_USER_EVENTS = ("ORDER_TRADE_UPDATE", "ACCOUNT_UPDATE", "ALGO_UPDATE", "CONDITIONAL_ORDER_TRIGGER_REJECT")
+FUTURES_USER_EVENTS = ("ORDER_TRADE_UPDATE", "ACCOUNT_UPDATE", "ALGO_UPDATE", "CONDITIONAL_ORDER_TRIGGER_REJECT",
+                       "ACCOUNT_CONFIG_UPDATE")   # leverage changes: used at start-up to prove the stream works
 
 
 def futures_market_url(base: str, streams: Sequence[str]) -> str:

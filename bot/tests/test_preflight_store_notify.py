@@ -28,7 +28,7 @@ def algo(sym, cid):
 def test_store_migrates_once_and_records(tmp_path):
     p = tmp_path / "s.sqlite"
     s = Store(p)
-    assert s.schema_version == 1
+    assert s.schema_version == 2
     s.record_order("mxb-A-BTC-1", market="futures", symbol="BTCUSDT", strategy="A", purpose="entry",
                    side="BUY", type="MARKET", qty=D("0.002"))
     s.update_order("mxb-A-BTC-1", "FILLED", exchange_id="123")
@@ -36,7 +36,7 @@ def test_store_migrates_once_and_records(tmp_path):
     s.audit("signal", {"x": 1}, symbol="BTCUSDT")
     s.close()
     s2 = Store(p)                       # reopen: no re-migration, data kept
-    assert s2.schema_version == 1
+    assert s2.schema_version == 2
     assert s2.order("mxb-A-BTC-1")["status"] == "FILLED"
     assert s2.owned_client_ids() == {"mxb-A-BTC-1"}
     assert s2.owned_open_positions() == {("futures", "BTCUSDT"): "A"}

@@ -21,14 +21,7 @@ from .runtime.clock import now_ms
 
 log = logging.getLogger("mxbot.cli")
 
-NOT_YET = {
-    "paper": "Faza 6 (izvršenje uživo bez rizika)",
-    "demo": "Faza 6 (izvršenje uživo bez rizika)",
-    "status": "Faza 6",
-    "kill": "Faza 6",
-    "restart": "Faza 6",
-    "cashflow": "Faza 2 (portfolio i vanjski tokovi)",
-}
+NOT_YET: dict[str, str] = {}
 
 
 def _default_config() -> Optional[str]:
@@ -211,6 +204,137 @@ def cmd_backtest(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_run_bot(args: argparse.Namespace) -> int:
+    from .live.runtime import BotRuntime
+    settings, secrets = load(args)
+    mode = args.command
+    if mode == "demo" and not secrets.has_demo_keys():
+        print("Nedostaju BINANCE_DEMO_API_KEY / BINANCE_DEMO_API_SECRET u .env")
+        return 2
+    bot = BotRuntime(settings, secrets, mode)
+    try:
+        asyncio.run(bot.run())
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    from .storage import Store
+    from .storage.db import LiveState
+    settings, _ = load(args)
+    for mode in ("demo", "paper"):
+        p = Path(settings.general.data_dir) / f"status-{mode}.json"
+        hb = Path(settings.general.data_dir) / f"heartbeat-{mode}"
+        if not p.exists():
+            continue
+        st = json.loads(p.read_text())
+        age = (now_ms() - int(hb.read_text())) / 1000 if hb.exists() else None
+        print(f"=== {mode}: heartbeat prije {age:.0f} s" if age is not None else f"=== {mode}: nema heartbeata")
+        print(f"podaci OK: {st.get('data_ok')}, user stream: {st.get('user_stream_ok')}, blokirano: {st.get('blocked')}")
+        g = st.get("governor") or {}
+        print(f"vrh kapitala {g.get('peak')}, dnevni limit {g.get('daily_blocked')}, pola rizika "
+              f"{g.get('half_risk') or g.get('restart_half_until') is not None}, kill {g.get('killed')}")
+        for pos in st.get("positions", []):
+            print(f"  {pos['strategy']} {pos['symbol']} {'LONG' if pos['side'] > 0 else 'SHORT'} {pos['qty']} @ "
+                  f"{pos['entry_price']} stop {pos['stop']} (cilj {pos.get('target')})")
+        db = settings.general.db_path if mode == "demo" else str(Path(settings.general.data_dir) / "paper.sqlite")
+        tr = LiveState(Store(db)).trades()
+        if tr:
+            print(f"  zatvorenih tradeova: {len(tr)}, prosj. R {sum(t['r'] for t in tr) / len(tr):+.3f}, "
+                  f"PnL {sum(t['pnl_net'] for t in tr):+.2f} USDT")
+    return 0
+
+
+def cmd_kill(args: argparse.Namespace) -> int:
+    from .exchange.binance import make_clients
+    from .live.kill import kill_all
+    from .monitoring.notify import make_notifier
+    from .storage import Store
+    settings, secrets = load(args)
+    Path(settings.general.data_dir, "KILL").write_text(str(now_ms()))     # a running bot stops too
+
+    async def run() -> int:
+        c = make_clients(settings, secrets)
+        n = make_notifier(settings.monitoring.telegram_enabled, secrets.telegram_bot_token, secrets.telegram_chat_id)
+        try:
+            await c.futures.sync_time()
+            rep = await kill_all(c.futures, Store(settings.general.db_path), n, "owner command `kill`")
+            print(json.dumps(rep, indent=1, ensure_ascii=False))
+            return 0 if rep["clean"] else 1
+        finally:
+            await c.aclose()
+    return asyncio.run(run())
+
+
+def cmd_restart(args: argparse.Namespace) -> int:
+    from .live.kill import KILLED_KEY
+    from .risk import GovernorConfig, RiskGovernor
+    from .storage import Store
+    from .storage.db import LiveState
+    settings, secrets = load(args)
+    if not args.reset_peak:
+        print("Ponovno pokretanje nakon kill switcha ide samo s --reset-peak (vlasnikova izričita komanda).")
+        return 2
+    eq = args.equity
+    if eq is None:
+        from .exchange.binance import make_clients
+
+        async def read() -> float:
+            c = make_clients(settings, secrets)
+            try:
+                await c.futures.sync_time()
+                acc = await c.futures.account()
+                return float(acc.get("totalMarginBalance", 0))
+            finally:
+                await c.aclose()
+        eq = asyncio.run(read())
+    for db in (settings.general.db_path, str(Path(settings.general.data_dir) / "paper.sqlite")):
+        store = Store(db)
+        live = LiveState(store)
+        g = RiskGovernor(GovernorConfig.from_settings(settings), eq, now_ms())
+        g.reset_peak(eq, now_ms())
+        live.set_json("governor", g.to_dict())
+        store.set_meta(KILLED_KEY, "")
+        store.audit("restart_reset_peak", {"equity": eq})
+    Path(settings.general.data_dir, "KILL").unlink(missing_ok=True)
+    print(f"Vrh kapitala resetiran na {eq:.2f} USDT; kill switch očišćen; pola rizika dok kapital ne naraste "
+          f"{settings.risk.restart_half_risk_until_gain_pct} % (do {eq * (1 + settings.risk.restart_half_risk_until_gain_pct / 100):.2f}).")
+    return 0
+
+
+def cmd_cashflow(args: argparse.Namespace) -> int:
+    from .storage import Store
+    from .storage.db import LiveState
+    settings, _ = load(args)
+    LiveState(Store(settings.general.db_path)).add_cashflow(args.amount, args.note or "")
+    print(f"Zabilježeno: {args.amount:+.2f} USDT ({args.note or '-'}). Bot ga primjenjuje pri sljedećem pokretanju "
+          "(korekcija početka dana i vrha kapitala - nije dobit ni gubitak).")
+    return 0
+
+
+def cmd_watchdog(args: argparse.Namespace) -> int:
+    """External heartbeat watchdog (run as a separate process / container)."""
+    import time
+    from .monitoring.notify import make_notifier
+    settings, secrets = load(args)
+    n = make_notifier(settings.monitoring.telegram_enabled, secrets.telegram_bot_token, secrets.telegram_chat_id)
+    hb = Path(settings.general.data_dir) / f"heartbeat-{args.mode}"
+    limit = settings.monitoring.heartbeat_timeout_minutes * 60
+    alerted = False
+    while True:
+        age = (now_ms() - int(hb.read_text())) / 1000 if hb.exists() else float("inf")
+        if age > limit and not alerted:
+            asyncio.run(n.send(f"Bot ({args.mode}) ne javlja status već {age / 60:.0f} min!", "critical"))
+            alerted = True
+        elif age <= limit and alerted:
+            asyncio.run(n.send(f"Bot ({args.mode}) ponovno javlja status.", "info"))
+            alerted = False
+        if args.once:
+            return 1 if age > limit else 0
+        time.sleep(60)
+
+
 def cmd_not_yet(args: argparse.Namespace) -> int:
     print(f"'{args.command}' još nije implementirano - dolazi u: {NOT_YET[args.command]}.")
     return 2
@@ -267,11 +391,22 @@ def build_parser() -> argparse.ArgumentParser:
     bt.set_defaults(fn=cmd_backtest)
 
     sub.add_parser("live", help="locked until Phase 7").set_defaults(fn=cmd_live)
-    for name in NOT_YET:
-        sp = sub.add_parser(name, help=f"not yet ({NOT_YET[name]})")
-        if name == "restart":
-            sp.add_argument("--reset-peak", action="store_true")
-        sp.set_defaults(fn=cmd_not_yet)
+    sub.add_parser("paper", help="signals on live market data, simulated fills, no orders").set_defaults(fn=cmd_run_bot)
+    sub.add_parser("demo", help="trade on Binance Demo Trading").set_defaults(fn=cmd_run_bot)
+    sub.add_parser("status", help="positions, stops, risk and limits").set_defaults(fn=cmd_status)
+    sub.add_parser("kill", help="kill switch: cancel all, close all, stop the bot").set_defaults(fn=cmd_kill)
+    rs = sub.add_parser("restart", help="after a kill switch: --reset-peak (owner command)")
+    rs.add_argument("--reset-peak", action="store_true")
+    rs.add_argument("--equity", type=float, help="equity to use as the new peak (default: read from the account)")
+    rs.set_defaults(fn=cmd_restart)
+    cf = sub.add_parser("cashflow", help="record an external deposit (+) or withdrawal (-)")
+    cf.add_argument("amount", type=float)
+    cf.add_argument("--note", default="")
+    cf.set_defaults(fn=cmd_cashflow)
+    wd = sub.add_parser("watchdog", help="external heartbeat watchdog")
+    wd.add_argument("--mode", choices=["demo", "paper"], default="demo")
+    wd.add_argument("--once", action="store_true")
+    wd.set_defaults(fn=cmd_watchdog)
     return p
 
 

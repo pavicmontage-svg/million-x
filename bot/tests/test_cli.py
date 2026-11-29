@@ -13,7 +13,7 @@ def test_all_spec_commands_exist():
 def test_live_is_locked_and_future_commands_refuse(tmp_path, capsys):
     assert main(["--data-dir", str(tmp_path), "live"]) == 2
     assert "zaključano" in capsys.readouterr().out
-    assert main(["--data-dir", str(tmp_path), "restart", "--reset-peak"]) == 2
+    assert main(["--data-dir", str(tmp_path), "restart"]) == 2                    # needs --reset-peak
 
 
 def test_config_check_masks_secrets(tmp_path, capsys, monkeypatch):

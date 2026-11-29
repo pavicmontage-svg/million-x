@@ -163,6 +163,11 @@ class BinanceFutures(FuturesExchange):
             cursor = int(rows[-1]["time"]) + 1
         return out
 
+    async def user_trades(self, symbol: str, start_ms: Optional[int] = None, limit: int = 1000) -> list[dict[str, Any]]:
+        """Own fills (Binance keeps them only 3 months: every execution is also stored locally)."""
+        return await self.http.request("GET", "/fapi/v1/userTrades",
+                                       {"symbol": symbol, "startTime": start_ms, "limit": limit}, signed=True)
+
     async def _settings_call(self, path: str, params: dict[str, Any]) -> None:
         try:
             await self.http.request("POST", path, params, signed=True)
