@@ -236,3 +236,12 @@ async def test_paper_executor_stop_first_then_target(tmp_path):
     assert lp.mp.qty == 0 and len(closed) == 1
     t = LiveState(store).trades()[-1]
     assert t["mode"] == "paper" and t["reason"] == "stop"
+
+
+async def test_order_rate_brake_blocks_entries_not_stops(tmp_path):
+    om, f = _om(tmp_path)
+    om.max_orders_per_minute = 2
+    lp = await _enter(om, signal_ms=1)          # entry + stop (+ tp) = 3 orders -> brake on
+    assert lp is not None and om.entries_braked()
+    assert await _enter(om, signal_ms=2) is None                  # new entry refused
+    assert await om.replace_stop(lp, 49500)                       # protective order still allowed

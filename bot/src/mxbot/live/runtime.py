@@ -142,7 +142,9 @@ class BotRuntime:
         else:
             equity = float(self.live.get_json("paper_cash", 10_000.0))
             self.exec = PaperExecutor(self.store, self.notify, self.costs, equity)
-        self.exec.on_trade = lambda strat, pnl: self.gov.on_trade_closed(strat, pnl, now_ms())
+        self.exec.on_trade = self._on_trade_closed
+        if hasattr(self.exec, "max_orders_per_minute"):
+            self.exec.max_orders_per_minute = self.s.risk.brakes.max_orders_per_minute
         for row in self.live.open_positions():
             self.positions[row["symbol"]] = LivePosition.from_state(row["id"], row["state"])
         gstate = self.live.get_json("governor")
@@ -158,6 +160,10 @@ class BotRuntime:
         for s in self.symbols:
             n = await backfill(self.md, self.buffers[s], HISTORY_BARS_4H)
             log.info("%s: %d bars of 4h history, gaps %d", s, n, self.buffers[s].gaps())
+
+    def _on_trade_closed(self, strategy: str, pnl: float) -> None:
+        for ev in self.gov.on_trade_closed(strategy, pnl, now_ms()):
+            asyncio.ensure_future(self.notify.send(f"Pauza strategije: {ev.detail} – 24 h bez novih ulaza.", "warning"))
 
     async def _account_equity(self) -> float:
         acc = await self.f.account()
@@ -191,10 +197,12 @@ class BotRuntime:
         if e == "markPriceUpdate":
             sym, px = d["s"], float(d["p"])
             self.marks[sym] = px
-            if self.mode == "paper" and sym in self.positions:
-                await self.exec.on_mark(sym, px, [self.positions[sym]])
-                if self.positions[sym].mp.qty <= 0:
-                    self.positions.pop(sym, None)
+            if self.mode == "paper":
+                self.exec.marks[sym] = px            # the simulator fills entries at the live mark price
+                if sym in self.positions:
+                    await self.exec.on_mark(sym, px, [self.positions[sym]])
+                    if self.positions[sym].mp.qty <= 0:
+                        self.positions.pop(sym, None)
         elif e == "kline":
             k = d["k"]
             if k.get("x"):
@@ -266,6 +274,8 @@ class BotRuntime:
             return "user data stream not confirmed"
         if self.mode == "demo" and sym in self.exec.blocked:
             return self.exec.blocked[sym]
+        if self.mode == "demo" and self.exec.entries_braked():
+            return "order rate brake"
         for w in self.s.maintenance_windows:
             st, en = int(w.start_utc.timestamp() * 1000), int(w.end_utc.timestamp() * 1000)
             if st - 3_600_000 <= ts <= en:

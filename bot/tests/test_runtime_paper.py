@@ -71,8 +71,9 @@ async def test_paper_runtime_enters_on_signal_and_exits_on_stop(tmp_path):
     buf = rt.buffers["BTCUSDT"]
     for k in range(len(c)):
         buf.add(int(t[k]), o[k], h[k], l[k], c[k], v[k])
-    rt.marks["BTCUSDT"] = float(c[-1])
-    rt.exec.marks["BTCUSDT"] = float(c[-1])
+    # the mark price arrives through the market stream (as live), not by setting it directly
+    await rt._on_market({"stream": "btcusdt@markPrice@1s",
+                         "data": {"e": "markPriceUpdate", "s": "BTCUSDT", "p": str(float(c[-1]))}})
     await rt.on_bar_close("BTCUSDT")
     lp = rt.positions.get("BTCUSDT")
     assert lp is not None and lp.mp.side == 1

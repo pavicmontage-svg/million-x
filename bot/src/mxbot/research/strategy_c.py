@@ -104,9 +104,10 @@ def render(res: dict[str, Any], settings: Settings) -> str:
               f"Po simbolu: " + ", ".join(f"{r['name']} n={r['trades']} exp {fmt(r['expectancy_r'], 3)}R"
                                           for r in part["oos_by_symbol"]), "",
               "### Koliko je signala uklonio svaki filtar", "",
-              f"- In-sample, filtri signala (redom): `{json.dumps(part['is_signal_filters'])}`",
-              f"- In-sample, filtri prije ulaza (troškovi, R:R, funding, risk limiti): `{json.dumps(part['is_engine_filters'])}`",
-              f"- OOS, filtri signala: `{json.dumps(part['oos_signal_filters'])}`",
+              f"- Filtri signala, redom, na cijeloj povijesti 2020 → danas (prije podjele na razdoblja): "
+              f"`{json.dumps(part['is_signal_filters'])}`",
+              f"- In-sample, filtri prije ulaza (troškovi, R:R, funding, risk limiti; `outside_period` = signal izvan "
+              f"razdoblja): `{json.dumps(part['is_engine_filters'])}`",
               f"- OOS, filtri prije ulaza: `{json.dumps(part['oos_engine_filters'])}`", "",
               "### In-sample 2020–2023: osnovna + varijante iz tablice", "",
               table(part["in_sample"], STAT_COLS), "",

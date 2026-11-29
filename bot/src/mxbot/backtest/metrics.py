@@ -174,7 +174,7 @@ def acceptance(stats: dict[str, Any], *, min_trades: int, min_pf: float = 1.3, m
         why.append(f"expectancy {stats.get('expectancy_r', 0):.3f}R nije > 0")
     pf = stats.get("profit_factor")
     if pf is None or pf < min_pf:
-        why.append(f"profit factor {pf if pf is not None else '-'} < {min_pf}")
+        why.append(f"profit factor {pf:.2f} < {min_pf}" if pf is not None else f"profit factor - < {min_pf}")
     if (stats.get("max_dd_pct") or 0) > max_dd:
         why.append(f"max drawdown {stats.get('max_dd_pct', 0):.1f}% > {max_dd}%")
     return (not why), why

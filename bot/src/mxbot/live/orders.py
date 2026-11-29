@@ -73,6 +73,22 @@ class OrderManager:
         self.blocked: dict[str, str] = {}            # symbol -> reason (no new entries)
         self.on_trade = None                         # callback(strategy, net pnl) -> governor
         self.locks: dict[str, asyncio.Lock] = {}
+        self.max_orders_per_minute = 30
+        self._order_times: list[float] = []
+        self.order_brake_until = 0.0
+
+    def _count_order(self) -> None:
+        import time as _t
+        now = _t.time()
+        self._order_times = [t for t in self._order_times if now - t < 60] + [now]
+        if len(self._order_times) > self.max_orders_per_minute and self.order_brake_until < now:
+            self.order_brake_until = now + 60
+            asyncio.ensure_future(self.notify.send(
+                f"Kočnica: više od {self.max_orders_per_minute} naloga u minuti – novi ulazi pauzirani.", "warning"))
+
+    def entries_braked(self) -> bool:
+        import time as _t
+        return _t.time() < self.order_brake_until
 
     def lock(self, symbol: str) -> asyncio.Lock:
         return self.locks.setdefault(symbol, asyncio.Lock())
@@ -103,6 +119,10 @@ class OrderManager:
             self.store.record_order(cid, market="futures", symbol=symbol, strategy=strategy, purpose="entry",
                                     side=Side.BUY.value if side > 0 else Side.SELL.value, type="MARKET", qty=q)
             self.live.set_intent(intent_id, "sending")
+            if self.entries_braked():
+                self.live.set_intent(intent_id, "failed", why="order rate brake")
+                return None
+            self._count_order()
             res = await self.f.place_order(symbol, Side.BUY if side > 0 else Side.SELL, "MARKET", q, cid)
             if res.resolution is OrderResolution.NOT_FOUND:
                 self.live.set_intent(intent_id, "failed", why="not found after lost response")
@@ -159,6 +179,7 @@ class OrderManager:
             self.store.record_order(cid, market="futures", symbol=mp.symbol, strategy=mp.strategy, purpose="stop",
                                     side=Side.SELL.value if mp.side > 0 else Side.BUY.value, type="STOP_MARKET",
                                     qty=qty, price=price, is_algo=True)
+            self._count_order()           # protective orders are never blocked by the brake
             a = await asyncio.wait_for(self.f.place_stop_market(
                 mp.symbol, Side.SELL if mp.side > 0 else Side.BUY, qty, D(str(price)), cid,
                 working_type=self.working_type, price_protect=self.price_protect), self.timeout)
@@ -226,6 +247,7 @@ class OrderManager:
         cid = make_client_id(BOT_PREFIX, mp.strategy, mp.symbol, mp.signal_time, "tp", lp.tp_version)
         self.store.record_order(cid, market="futures", symbol=mp.symbol, strategy=mp.strategy, purpose="tp",
                                 side=Side.SELL.value if mp.side > 0 else Side.BUY.value, type="LIMIT", qty=q, price=px)
+        self._count_order()
         try:
             if self.tp_mode == "algo":
                 await self.f.place_take_profit_market(mp.symbol, Side.SELL if mp.side > 0 else Side.BUY, q, px, cid,
@@ -247,6 +269,7 @@ class OrderManager:
             cid = make_client_id(BOT_PREFIX, mp.strategy, mp.symbol, mp.signal_time, "x", now_ms() % 10 ** 9)
             self.store.record_order(cid, market="futures", symbol=mp.symbol, strategy=mp.strategy, purpose="exit",
                                     side=Side.SELL.value if qty > 0 else Side.BUY.value, type="MARKET", qty=abs(qty))
+            self._count_order()
             try:
                 res = await self.f.place_order(mp.symbol, Side.SELL if qty > 0 else Side.BUY, "MARKET", abs(qty), cid,
                                                reduce_only=True)
