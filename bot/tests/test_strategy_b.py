@@ -78,3 +78,39 @@ def test_protective_stop_closes_short_leg():
     res = simulate({"XUSDT": d}, P, capital=10_000, start_ms=int(d.funding_t[20]), end_ms=int(d.funding_t[-1]),
                    data_end_ms=int(d.funding_t[-1]))
     assert res.trades[0].reason == "protective_stop"
+
+
+def test_stop_check_never_looks_into_the_running_hour():
+    d = _sym([0.0006], spike_at=24 * 40)
+    ent = int(d.funding_t[20])
+    res = simulate({"XUSDT": d}, P, capital=10_000, start_ms=ent, end_ms=int(d.funding_t[-1]),
+                   data_end_ms=int(d.funding_t[-1]))
+    t = res.trades[0]
+    spike_ms = int(d.h_t[24 * 40])
+    assert t.exit_ms == spike_ms + HOUR                     # detected only after the spike bar closed
+    assert all(x.entry_ms >= y.exit_ms for x, y in zip(res.trades[1:], res.trades[:-1]))   # no overlap
+
+
+def test_delisted_symbol_is_closed_without_further_events():
+    a = _sym([0.0006], days=60)
+    a.last_ms = int(a.day[-1]) + DAY                         # delisted at the end of its data
+    other = _sym([0.0], days=120)
+    other.symbol = "YUSDT"
+    other.funding_t = other.funding_t + 1                    # keeps producing events
+    res = simulate({"XUSDT": a, "YUSDT": other}, P, capital=10_000, start_ms=int(a.funding_t[20]),
+                   end_ms=int(other.funding_t[-1]), data_end_ms=int(other.funding_t[-1]))
+    x = [t for t in res.trades if t.symbol == "XUSDT"][0]
+    assert x.reason == "delisting" and x.exit_ms <= a.last_ms - 7 * DAY + HOUR
+
+
+def test_spot_delisting_also_ends_the_trade():
+    a = _sym([0.0006], days=120)
+    a.spot_last_ms = int(a.day[60])                          # spot stops trading on day 60, perp continues
+    other = _sym([0.0], days=120)
+    other.symbol = "YUSDT"
+    other.funding_t = other.funding_t + 1
+    res = simulate({"XUSDT": a, "YUSDT": other}, P, capital=10_000, start_ms=int(a.funding_t[20]),
+                   end_ms=int(other.funding_t[-1]), data_end_ms=int(other.funding_t[-1]))
+    xs = [t for t in res.trades if t.symbol == "XUSDT"]
+    assert xs[0].reason == "delisting" and xs[0].exit_ms <= a.spot_last_ms - 7 * DAY + HOUR
+    assert all(t.entry_ms < a.spot_last_ms - 7 * DAY for t in xs)   # no entries after the announcement

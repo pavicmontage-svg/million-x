@@ -1,0 +1,53 @@
+{
+ "generated": "2026-11-29T02:03:05+00:00",
+ "rows": [
+  {
+   "name": "A \u2013 trend 4h",
+   "passed": true,
+   "trades": 175,
+   "exp": 0.1673997269711076,
+   "pf": 1.3091197969526345,
+   "dd": 6.352168039417294,
+   "ret_year": 3.9251264688465737,
+   "capital_basis": "cijeli kapital (rizik 0,4 %/trade)",
+   "why": ""
+  },
+  {
+   "name": "B \u2013 funding/basis",
+   "passed": false,
+   "trades": 55,
+   "exp": null,
+   "pf": null,
+   "dd": 25.03867223176306,
+   "ret_year": -4.105933066241477,
+   "capital_basis": "kapital za B (30 % ukupnog)",
+   "why": "neto prinos -349.29 USDT nije pozitivan; max DD 25.04 % kapitala za B > 5 %"
+  },
+  {
+   "name": "C2 \u2013 VWAP 15m",
+   "passed": false,
+   "trades": 85,
+   "exp": -0.17037270535079224,
+   "pf": 0.6483801410490087,
+   "dd": 3.6491132602446408,
+   "ret_year": -0.9962701324893852,
+   "capital_basis": "cijeli kapital (rizik 0,2 %/trade)",
+   "why": "premalo tradeova (85 < 100); expectancy -0.170R nije > 0; profit factor 0.65 < 1.3"
+  },
+  {
+   "name": "C1 \u2013 VWAP 15m",
+   "passed": false,
+   "trades": 475,
+   "exp": -0.07528934549951717,
+   "pf": 0.8075485744224348,
+   "dd": 7.2168382424679045,
+   "ret_year": -2.463297799563846,
+   "capital_basis": "cijeli kapital (rizik 0,2 %/trade)",
+   "why": "expectancy -0.075R nije > 0; profit factor 0.81 < 1.3"
+  }
+ ],
+ "best": "A \u2013 trend 4h",
+ "passed": [
+  "A \u2013 trend 4h"
+ ]
+}

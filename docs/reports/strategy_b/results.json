@@ -1,0 +1,1177 @@
+{
+ "generated": "2026-11-29T02:01:47+00:00",
+ "universe_candidates": 464,
+ "symbols_with_data": 464,
+ "symbol_months_hourly": 3519,
+ "params": {
+  "min_perp_qv": 50000000.0,
+  "min_spot_qv": 10000000.0,
+  "min_listing_days": 60,
+  "entry_avg72_apr": 25.0,
+  "entry_last_apr": 15.0,
+  "holding_days": 14.0,
+  "decay": 0.5,
+  "cost_cover": 1.5,
+  "max_perp_discount": 0.001,
+  "per_symbol_pct": 8.0,
+  "max_symbols": 5,
+  "total_pct": 30.0,
+  "protective_stop": 0.2,
+  "exit_avg24_apr": 5.0,
+  "min_hold_hours": 24.0,
+  "spot_fee": 0.001,
+  "perp_taker": 0.0005,
+  "slippage": 0.0005,
+  "stop_slip_mult": 2.0,
+  "delist_notice_days": 7
+ },
+ "round_trip_costs_pct": 0.5,
+ "min_avg72_apr_for_cost_test": 39.107142857142854,
+ "in_sample": {
+  "trades": 121,
+  "net_pnl": 1362.505181052964,
+  "return_on_b_capital_pct": 45.416839368432136,
+  "return_on_total_capital_pct": 13.625051810529639,
+  "annual_return_on_b_capital_pct": 11.346438309019664,
+  "max_dd_pct_of_b_capital": 3.9537582494184043,
+  "max_dd_days": 381.0,
+  "funding": 1743.0903126577634,
+  "basis_pnl": -96.68046598335856,
+  "fees": 283.9046656214409,
+  "win_rate_pct": 67.76859504132231,
+  "avg_hours": 384.5123966942149,
+  "exit_reasons": {
+   "funding_low": 39,
+   "protective_stop": 78,
+   "end_of_period": 4
+  },
+  "filters": {
+   "no_volume_data": 2319,
+   "universe_listing_age": 44425,
+   "prefilter_funding": 133218,
+   "universe_perp_volume": 280401,
+   "cost_test": 5716,
+   "entered": 121,
+   "total_limit": 17122,
+   "perp_discount": 91,
+   "delisting_announced": 4966,
+   "universe_spot_volume": 20979,
+   "no_hourly_data": 6
+  },
+  "checks": 515501
+ },
+ "in_sample_by_year": [
+  {
+   "name": "2020",
+   "trades": 29,
+   "funding": 546.5936814871994,
+   "basis": -35.42127086287761,
+   "fees": 68.24999216483629,
+   "pnl": 442.92241845948547
+  },
+  {
+   "name": "2021",
+   "trades": 75,
+   "funding": 1072.668811094969,
+   "basis": -2.548072982386138,
+   "fees": 174.6948391365201,
+   "pnl": 895.4258989760627
+  },
+  {
+   "name": "2022",
+   "trades": 1,
+   "funding": 0.01703003356870151,
+   "basis": -1.6728167281671347,
+   "fees": 2.0667711162868754,
+   "pnl": -3.7225578108853083
+  },
+  {
+   "name": "2023",
+   "trades": 16,
+   "funding": 123.81079004202631,
+   "basis": -57.03830540992767,
+   "fees": 38.89306320379765,
+   "pnl": 27.879421428300983
+  }
+ ],
+ "in_sample_top_symbols": [
+  {
+   "name": "TRBUSDT",
+   "trades": 2,
+   "pnl": -154.6359806662831,
+   "funding": 5.604737451397864,
+   "basis": -155.11225921301448
+  },
+  {
+   "name": "AAVEUSDT",
+   "trades": 13,
+   "pnl": 152.25660417662746,
+   "funding": 177.2798852128231,
+   "basis": 4.790045642090774
+  },
+  {
+   "name": "ALPHAUSDT",
+   "trades": 5,
+   "pnl": 149.42777360702024,
+   "funding": 135.04982041211318,
+   "basis": 24.408085170963247
+  },
+  {
+   "name": "ADAUSDT",
+   "trades": 19,
+   "pnl": 135.7538976768327,
+   "funding": 195.3414136424614,
+   "basis": -15.032867267299203
+  },
+  {
+   "name": "BANDUSDT",
+   "trades": 3,
+   "pnl": 127.58868362244267,
+   "funding": 81.68524155968657,
+   "basis": 53.88516171531734
+  },
+  {
+   "name": "BCHUSDT",
+   "trades": 4,
+   "pnl": 125.00336165277938,
+   "funding": 147.04505246493852,
+   "basis": -13.54587980458463
+  },
+  {
+   "name": "XLMUSDT",
+   "trades": 4,
+   "pnl": 108.73647892685301,
+   "funding": 74.11254378002978,
+   "basis": 44.576733670176296
+  },
+  {
+   "name": "BNTUSDT",
+   "trades": 3,
+   "pnl": 103.67532590169212,
+   "funding": 2.6259623658044546,
+   "basis": 109.08491587650923
+  },
+  {
+   "name": "ALICEUSDT",
+   "trades": 3,
+   "pnl": 96.7270947356837,
+   "funding": 33.23324540673401,
+   "basis": 71.49008547419896
+  },
+  {
+   "name": "1INCHUSDT",
+   "trades": 6,
+   "pnl": 96.38797786045315,
+   "funding": 119.5881794561902,
+   "basis": -9.100850424824571
+  },
+  {
+   "name": "ALGOUSDT",
+   "trades": 7,
+   "pnl": 92.83392206709722,
+   "funding": 238.54619126670093,
+   "basis": -127.93498697987364
+  },
+  {
+   "name": "SXPUSDT",
+   "trades": 2,
+   "pnl": 53.089271176882036,
+   "funding": 79.05222939598927,
+   "basis": -21.362517205897475
+  },
+  {
+   "name": "LINAUSDT",
+   "trades": 1,
+   "pnl": 39.82698939864577,
+   "funding": 0.19253462840193927,
+   "basis": 41.65742444225768
+  },
+  {
+   "name": "NEOUSDT",
+   "trades": 1,
+   "pnl": 35.008811068316845,
+   "funding": 0.0684428830780734,
+   "basis": 36.95827736871131
+  },
+  {
+   "name": "XRPUSDT",
+   "trades": 3,
+   "pnl": 34.24584263385006,
+   "funding": 34.04468300605903,
+   "basis": 6.465686452071608
+  }
+ ],
+ "oos": {
+  "trades": 55,
+  "net_pnl": -349.2855389227338,
+  "return_on_b_capital_pct": -11.64285129742446,
+  "return_on_total_capital_pct": -3.492855389227338,
+  "annual_return_on_b_capital_pct": -4.105933066241477,
+  "max_dd_pct_of_b_capital": 25.03867223176306,
+  "max_dd_days": 289.0,
+  "funding": 446.68353058826335,
+  "basis_pnl": -670.4449527585386,
+  "fees": 125.52411675245861,
+  "win_rate_pct": 61.81818181818181,
+  "avg_hours": 293.1818181818182,
+  "exit_reasons": {
+   "protective_stop": 35,
+   "funding_low": 18,
+   "delisting": 1,
+   "end_of_period": 1
+  },
+  "filters": {
+   "universe_perp_volume": 1208712,
+   "prefilter_funding": 197959,
+   "universe_listing_age": 76504,
+   "universe_spot_volume": 23286,
+   "entered": 55,
+   "total_limit": 10585,
+   "no_volume_data": 30618,
+   "delisting_announced": 46732,
+   "cost_test": 5209,
+   "perp_discount": 10
+  },
+  "checks": 1603322
+ },
+ "oos_by_year": [
+  {
+   "name": "2024",
+   "trades": 26,
+   "funding": 322.31375419982334,
+   "basis": -57.17265039154075,
+   "fees": 58.35425927454733,
+   "pnl": 206.78684453373526
+  },
+  {
+   "name": "2025",
+   "trades": 9,
+   "funding": 41.719206372054146,
+   "basis": 95.91181684699312,
+   "fees": 19.589148225811726,
+   "pnl": 118.04187499323554
+  },
+  {
+   "name": "2026",
+   "trades": 20,
+   "funding": 82.65057001638584,
+   "basis": -709.1841192139909,
+   "fees": 47.58070925209955,
+   "pnl": -674.1142584497046
+  }
+ ],
+ "oos_top_symbols": [
+  {
+   "name": "HFTUSDT",
+   "trades": 3,
+   "pnl": -557.1806904373756,
+   "funding": 39.85222221140003,
+   "basis": -589.6736762822857
+  },
+  {
+   "name": "EPICUSDT",
+   "trades": 1,
+   "pnl": -236.19257067020447,
+   "funding": 5.437545958143017,
+   "basis": -239.89360295152323
+  },
+  {
+   "name": "ALPINEUSDT",
+   "trades": 4,
+   "pnl": 178.10077969215575,
+   "funding": 27.409200462775242,
+   "basis": 160.24258197511134
+  },
+  {
+   "name": "TUTUSDT",
+   "trades": 3,
+   "pnl": -166.19557093827638,
+   "funding": 3.6712516150318413,
+   "basis": -164.35276338015734
+  },
+  {
+   "name": "BANANAS31USDT",
+   "trades": 3,
+   "pnl": 83.74380334719318,
+   "funding": 14.35514802580799,
+   "basis": 75.60390332872916
+  },
+  {
+   "name": "LOKAUSDT",
+   "trades": 1,
+   "pnl": -81.88008028967378,
+   "funding": 2.2180354476305157,
+   "basis": -81.53812836888615
+  },
+  {
+   "name": "币安人生USDT",
+   "trades": 4,
+   "pnl": 81.28893887030152,
+   "funding": 9.190726871008728,
+   "basis": 81.802897853677
+  },
+  {
+   "name": "TRBUSDT",
+   "trades": 2,
+   "pnl": 79.09321917738399,
+   "funding": 81.11379582727791,
+   "basis": 2.3101523925709557
+  },
+  {
+   "name": "GUSDT",
+   "trades": 1,
+   "pnl": 78.79553333600956,
+   "funding": 1.3780225261947208,
+   "basis": 80.13863367528873
+  },
+  {
+   "name": "1MBABYDOGEUSDT",
+   "trades": 1,
+   "pnl": 52.933870070127874,
+   "funding": 8.021658419288617,
+   "basis": 47.60049904229055
+  },
+  {
+   "name": "BONDUSDT",
+   "trades": 1,
+   "pnl": 42.431565725311586,
+   "funding": 44.64244973481638,
+   "basis": 0.4307682891100626
+  },
+  {
+   "name": "DEXEUSDT",
+   "trades": 4,
+   "pnl": 39.833950785572476,
+   "funding": 9.894044603129615,
+   "basis": 40.00916532240129
+  },
+  {
+   "name": "OMUSDT",
+   "trades": 1,
+   "pnl": -30.830421165624546,
+   "funding": 5.807601074964222,
+   "basis": -34.0304769236957
+  },
+  {
+   "name": "ACEUSDT",
+   "trades": 1,
+   "pnl": 28.59328704357339,
+   "funding": 29.690705208207742,
+   "basis": 0.17193661895947798
+  },
+  {
+   "name": "ASTRUSDT",
+   "trades": 1,
+   "pnl": 27.659410507450136,
+   "funding": 1.051968672323147,
+   "basis": 29.27872732360865
+  }
+ ],
+ "sensitivity_is": [
+  {
+   "name": "entry_avg72_20",
+   "trades": 121,
+   "net_pnl": 1362.505181052964,
+   "return_on_b_capital_pct": 45.416839368432136,
+   "return_on_total_capital_pct": 13.625051810529639,
+   "annual_return_on_b_capital_pct": 11.346438309019664,
+   "max_dd_pct_of_b_capital": 3.9537582494184043,
+   "max_dd_days": 381.0,
+   "funding": 1743.0903126577634,
+   "basis_pnl": -96.68046598335856,
+   "fees": 283.9046656214409,
+   "win_rate_pct": 67.76859504132231,
+   "avg_hours": 384.5123966942149,
+   "exit_reasons": {
+    "funding_low": 39,
+    "protective_stop": 78,
+    "end_of_period": 4
+   },
+   "filters": {
+    "no_volume_data": 2319,
+    "universe_listing_age": 44425,
+    "prefilter_funding": 130865,
+    "universe_perp_volume": 280401,
+    "cost_test": 8069,
+    "entered": 121,
+    "total_limit": 17122,
+    "perp_discount": 91,
+    "delisting_announced": 4966,
+    "universe_spot_volume": 20979,
+    "no_hourly_data": 6
+   },
+   "checks": 515501
+  },
+  {
+   "name": "entry_avg72_30",
+   "trades": 121,
+   "net_pnl": 1362.505181052964,
+   "return_on_b_capital_pct": 45.416839368432136,
+   "return_on_total_capital_pct": 13.625051810529639,
+   "annual_return_on_b_capital_pct": 11.346438309019664,
+   "max_dd_pct_of_b_capital": 3.9537582494184043,
+   "max_dd_days": 381.0,
+   "funding": 1743.0903126577634,
+   "basis_pnl": -96.68046598335856,
+   "fees": 283.9046656214409,
+   "win_rate_pct": 67.76859504132231,
+   "avg_hours": 384.5123966942149,
+   "exit_reasons": {
+    "funding_low": 39,
+    "protective_stop": 78,
+    "end_of_period": 4
+   },
+   "filters": {
+    "no_volume_data": 2319,
+    "universe_listing_age": 44425,
+    "prefilter_funding": 135376,
+    "universe_perp_volume": 280401,
+    "cost_test": 3558,
+    "entered": 121,
+    "total_limit": 17122,
+    "perp_discount": 91,
+    "delisting_announced": 4966,
+    "universe_spot_volume": 20979,
+    "no_hourly_data": 6
+   },
+   "checks": 515501
+  },
+  {
+   "name": "decay_0.4",
+   "trades": 107,
+   "net_pnl": 1490.175061518239,
+   "return_on_b_capital_pct": 49.67250205060797,
+   "return_on_total_capital_pct": 14.90175061518239,
+   "annual_return_on_b_capital_pct": 12.409625768974612,
+   "max_dd_pct_of_b_capital": 2.017472295122591,
+   "max_dd_days": 652.0,
+   "funding": 1706.5513489040093,
+   "basis_pnl": 34.62147581164038,
+   "fees": 250.99776319741073,
+   "win_rate_pct": 70.09345794392523,
+   "avg_hours": 382.7570093457944,
+   "exit_reasons": {
+    "funding_low": 32,
+    "protective_stop": 71,
+    "end_of_period": 4
+   },
+   "filters": {
+    "no_volume_data": 2319,
+    "universe_listing_age": 44425,
+    "prefilter_funding": 133615,
+    "universe_perp_volume": 280522,
+    "cost_test": 8888,
+    "entered": 107,
+    "total_limit": 14102,
+    "perp_discount": 80,
+    "delisting_announced": 4966,
+    "universe_spot_volume": 20976,
+    "no_hourly_data": 4
+   },
+   "checks": 515501
+  },
+  {
+   "name": "decay_0.6",
+   "trades": 139,
+   "net_pnl": 1228.9223292848712,
+   "return_on_b_capital_pct": 40.96407764282904,
+   "return_on_total_capital_pct": 12.289223292848712,
+   "annual_return_on_b_capital_pct": 10.2340098149436,
+   "max_dd_pct_of_b_capital": 2.930395958725862,
+   "max_dd_days": 360.0,
+   "funding": 1888.1046060852457,
+   "basis_pnl": -335.16333625719295,
+   "fees": 324.01894054318143,
+   "win_rate_pct": 68.34532374100719,
+   "avg_hours": 376.3884892086331,
+   "exit_reasons": {
+    "funding_low": 47,
+    "protective_stop": 88,
+    "end_of_period": 4
+   },
+   "filters": {
+    "no_volume_data": 2319,
+    "universe_listing_age": 44425,
+    "prefilter_funding": 132619,
+    "universe_perp_volume": 280582,
+    "cost_test": 3182,
+    "entered": 139,
+    "total_limit": 19504,
+    "perp_discount": 98,
+    "delisting_announced": 4966,
+    "universe_spot_volume": 20945,
+    "no_hourly_data": 6
+   },
+   "checks": 515501
+  }
+ ],
+ "acceptance": {
+  "passed": false,
+  "reasons": [
+   "neto prinos -349.29 USDT nije pozitivan",
+   "max DD 25.04 % kapitala za B > 5 %"
+  ]
+ },
+ "oos_trades": [
+  {
+   "symbol": "ASTRUSDT",
+   "entry_ms": 1704067200000,
+   "exit_ms": 1704171600000,
+   "notional": 800.0,
+   "funding": 1.051968672323147,
+   "basis_pnl": 29.27872732360865,
+   "fees": 2.671285488481661,
+   "pnl_net": 27.659410507450136,
+   "reason": "protective_stop",
+   "hours": 29.0
+  },
+  {
+   "symbol": "ARBUSDT",
+   "entry_ms": 1704067200000,
+   "exit_ms": 1704247200000,
+   "notional": 800.0,
+   "funding": 3.425625706585637,
+   "basis_pnl": 20.609838550909984,
+   "fees": 2.6618085596284677,
+   "pnl_net": 21.373655697867154,
+   "reason": "protective_stop",
+   "hours": 50.0
+  },
+  {
+   "symbol": "APEUSDT",
+   "entry_ms": 1704182400000,
+   "exit_ms": 1704355200000,
+   "notional": 800.0,
+   "funding": 1.5293954655325397,
+   "basis_pnl": 0.8380649325483631,
+   "fees": 2.2396059113300493,
+   "pnl_net": 0.12785448675085354,
+   "reason": "funding_low",
+   "hours": 48.0
+  },
+  {
+   "symbol": "POWRUSDT",
+   "entry_ms": 1704355200000,
+   "exit_ms": 1704466800000,
+   "notional": 800.0000000000001,
+   "funding": 0.5218966454877012,
+   "basis_pnl": -14.873307975283353,
+   "fees": 2.6263642630393385,
+   "pnl_net": -16.97777559283499,
+   "reason": "protective_stop",
+   "hours": 31.0
+  },
+  {
+   "symbol": "ATOMUSDT",
+   "entry_ms": 1704067200000,
+   "exit_ms": 1704499200000,
+   "notional": 600.0,
+   "funding": 2.0546238935249357,
+   "basis_pnl": -0.10899267347446795,
+   "fees": 1.7758232723261014,
+   "pnl_net": 0.16980794772436636,
+   "reason": "funding_low",
+   "hours": 120.0
+  },
+  {
+   "symbol": "APTUSDT",
+   "entry_ms": 1704067200000,
+   "exit_ms": 1706054400000,
+   "notional": 800.0,
+   "funding": 7.783233084577378,
+   "basis_pnl": -0.3264989427792173,
+   "fees": 2.316662274613383,
+   "pnl_net": 5.140071867184778,
+   "reason": "funding_low",
+   "hours": 552.0
+  },
+  {
+   "symbol": "IMXUSDT",
+   "entry_ms": 1704254400000,
+   "exit_ms": 1707602400000,
+   "notional": 800.0,
+   "funding": 8.30197770988269,
+   "basis_pnl": -9.462717123184973,
+   "fees": 2.632134366371915,
+   "pnl_net": -3.7928737796741974,
+   "reason": "protective_stop",
+   "hours": 930.0
+  },
+  {
+   "symbol": "ORDIUSDT",
+   "entry_ms": 1707955200000,
+   "exit_ms": 1709373600000,
+   "notional": 600.0,
+   "funding": 16.970076967678445,
+   "basis_pnl": -13.43387946466018,
+   "fees": 1.9672183428122554,
+   "pnl_net": 1.5689791602060095,
+   "reason": "protective_stop",
+   "hours": 394.0
+  },
+  {
+   "symbol": "KEYUSDT",
+   "entry_ms": 1707955200000,
+   "exit_ms": 1709978400000,
+   "notional": 800.0,
+   "funding": 30.761219075610448,
+   "basis_pnl": -16.530278352380492,
+   "fees": 2.6251137950237755,
+   "pnl_net": 11.60582692820618,
+   "reason": "protective_stop",
+   "hours": 562.0
+  },
+  {
+   "symbol": "BONDUSDT",
+   "entry_ms": 1707955200000,
+   "exit_ms": 1710144000000,
+   "notional": 800.0,
+   "funding": 44.64244973481638,
+   "basis_pnl": 0.4307682891100626,
+   "fees": 2.641652298614856,
+   "pnl_net": 42.431565725311586,
+   "reason": "protective_stop",
+   "hours": 608.0
+  },
+  {
+   "symbol": "AIUSDT",
+   "entry_ms": 1709985600000,
+   "exit_ms": 1713038400000,
+   "notional": 800.0,
+   "funding": 26.24253424289682,
+   "basis_pnl": -0.5978455013808457,
+   "fees": 1.6913837916507926,
+   "pnl_net": 23.95330494986518,
+   "reason": "funding_low",
+   "hours": 848.0
+  },
+  {
+   "symbol": "AAVEUSDT",
+   "entry_ms": 1710144000000,
+   "exit_ms": 1713052800000,
+   "notional": 800.0,
+   "funding": 14.646120136555426,
+   "basis_pnl": 0.6309905564215228,
+   "fees": 1.9457749910183204,
+   "pnl_net": 13.33133570195863,
+   "reason": "funding_low",
+   "hours": 808.0
+  },
+  {
+   "symbol": "ACEUSDT",
+   "entry_ms": 1709380800000,
+   "exit_ms": 1713110400000,
+   "notional": 600.0,
+   "funding": 29.690705208207742,
+   "basis_pnl": 0.17193661895947798,
+   "fees": 1.2693547835938293,
+   "pnl_net": 28.59328704357339,
+   "reason": "funding_low",
+   "hours": 1036.0
+  },
+  {
+   "symbol": "TRBUSDT",
+   "entry_ms": 1707940800000,
+   "exit_ms": 1713124800000,
+   "notional": 800.0,
+   "funding": 64.86808428580797,
+   "basis_pnl": -0.45539994010312057,
+   "fees": 1.6868467097446733,
+   "pnl_net": 62.725837635960175,
+   "reason": "funding_low",
+   "hours": 1440.0
+  },
+  {
+   "symbol": "UNFIUSDT",
+   "entry_ms": 1730289600000,
+   "exit_ms": 1730332800000,
+   "notional": 800.0,
+   "funding": 0.08180416001342912,
+   "basis_pnl": -23.83078123859402,
+   "fees": 2.3950288604958314,
+   "pnl_net": -26.144005939076422,
+   "reason": "delisting",
+   "hours": 12.0
+  },
+  {
+   "symbol": "JTOUSDT",
+   "entry_ms": 1731456000000,
+   "exit_ms": 1732258800000,
+   "notional": 799.9999999999999,
+   "funding": 3.5019699847688894,
+   "basis_pnl": -1.4309473167923557,
+   "fees": 2.639934020883458,
+   "pnl_net": -0.5689113529069241,
+   "reason": "protective_stop",
+   "hours": 223.0
+  },
+  {
+   "symbol": "POLUSDT",
+   "entry_ms": 1731456000000,
+   "exit_ms": 1732302000000,
+   "notional": 600.0,
+   "funding": 3.4169951444962017,
+   "basis_pnl": -17.326217825386294,
+   "fees": 1.9632654854661105,
+   "pnl_net": -15.872488166356202,
+   "reason": "protective_stop",
+   "hours": 235.0
+  },
+  {
+   "symbol": "RAREUSDT",
+   "entry_ms": 1731427200000,
+   "exit_ms": 1732978800000,
+   "notional": 800.0,
+   "funding": 9.987849570669209,
+   "basis_pnl": -15.200983819778116,
+   "fees": 2.6265492642769526,
+   "pnl_net": -7.839683513385861,
+   "reason": "protective_stop",
+   "hours": 431.0
+  },
+  {
+   "symbol": "ORDIUSDT",
+   "entry_ms": 1732420800000,
+   "exit_ms": 1733241600000,
+   "notional": 600.0,
+   "funding": 4.429718021271718,
+   "basis_pnl": -8.50411742552231,
+   "fees": 1.9726581121566278,
+   "pnl_net": -6.04705751640722,
+   "reason": "protective_stop",
+   "hours": 228.0
+  },
+  {
+   "symbol": "TRBUSDT",
+   "entry_ms": 1731398400000,
+   "exit_ms": 1733349600000,
+   "notional": 799.9999999999999,
+   "funding": 16.24571154146994,
+   "basis_pnl": 2.7655523326740763,
+   "fees": 2.6438823327202012,
+   "pnl_net": 16.367381541423818,
+   "reason": "protective_stop",
+   "hours": 542.0
+  },
+  {
+   "symbol": "AEVOUSDT",
+   "entry_ms": 1733241600000,
+   "exit_ms": 1733508000000,
+   "notional": 600.0,
+   "funding": 2.7526773911785054,
+   "basis_pnl": 3.665807104078837,
+   "fees": 1.9847093937846036,
+   "pnl_net": 4.4337751014727385,
+   "reason": "protective_stop",
+   "hours": 74.0
+  },
+  {
+   "symbol": "1MBABYDOGEUSDT",
+   "entry_ms": 1732982400000,
+   "exit_ms": 1733562000000,
+   "notional": 800.0,
+   "funding": 8.021658419288617,
+   "basis_pnl": 47.60049904229055,
+   "fees": 2.688287391451287,
+   "pnl_net": 52.933870070127874,
+   "reason": "protective_stop",
+   "hours": 161.0
+  },
+  {
+   "symbol": "OMUSDT",
+   "entry_ms": 1732420800000,
+   "exit_ms": 1733932800000,
+   "notional": 800.0,
+   "funding": 5.807601074964222,
+   "basis_pnl": -34.0304769236957,
+   "fees": 2.6075453168930673,
+   "pnl_net": -30.830421165624546,
+   "reason": "protective_stop",
+   "hours": 420.0
+  },
+  {
+   "symbol": "AAVEUSDT",
+   "entry_ms": 1733356800000,
+   "exit_ms": 1733968800000,
+   "notional": 800.0,
+   "funding": 5.575065179845714,
+   "basis_pnl": -6.229723609095373,
+   "fees": 2.6348186931467956,
+   "pnl_net": -3.289477122396455,
+   "reason": "protective_stop",
+   "hours": 170.0
+  },
+  {
+   "symbol": "AIUSDT",
+   "entry_ms": 1733572800000,
+   "exit_ms": 1734105600000,
+   "notional": 800.0,
+   "funding": 2.4001189269080108,
+   "basis_pnl": -0.5729582933009709,
+   "fees": 2.2164964209162337,
+   "pnl_net": -0.3893357873091938,
+   "reason": "funding_low",
+   "hours": 148.0
+  },
+  {
+   "symbol": "AEVOUSDT",
+   "entry_ms": 1733515200000,
+   "exit_ms": 1738497600000,
+   "notional": 600.0,
+   "funding": 7.602673955461644,
+   "basis_pnl": -0.24970871673048123,
+   "fees": 1.2300551341067458,
+   "pnl_net": 6.122910104624417,
+   "reason": "funding_low",
+   "hours": 1384.0
+  },
+  {
+   "symbol": "BNXUSDT",
+   "entry_ms": 1741636800000,
+   "exit_ms": 1741737600000,
+   "notional": 800.0,
+   "funding": 2.8578013138841785,
+   "basis_pnl": 15.877651432527983,
+   "fees": 2.6584468134069636,
+   "pnl_net": 16.077005933005196,
+   "reason": "protective_stop",
+   "hours": 28.0
+  },
+  {
+   "symbol": "BANANAS31USDT",
+   "entry_ms": 1752206400000,
+   "exit_ms": 1752379200000,
+   "notional": 800.0,
+   "funding": 0.4961926289122897,
+   "basis_pnl": -1.2739472318169192,
+   "fees": 1.479322787686795,
+   "pnl_net": -2.2570773905914243,
+   "reason": "funding_low",
+   "hours": 48.0
+  },
+  {
+   "symbol": "LOKAUSDT",
+   "entry_ms": 1752998400000,
+   "exit_ms": 1753088400000,
+   "notional": 800.0,
+   "funding": 2.2180354476305157,
+   "basis_pnl": -81.53812836888615,
+   "fees": 2.5599873684181533,
+   "pnl_net": -81.88008028967378,
+   "reason": "protective_stop",
+   "hours": 25.0
+  },
+  {
+   "symbol": "ALPINEUSDT",
+   "entry_ms": 1755302400000,
+   "exit_ms": 1758906000000,
+   "notional": 800.0000000000001,
+   "funding": 20.47110364854121,
+   "basis_pnl": 104.03865391561885,
+   "fees": 2.7454358330820887,
+   "pnl_net": 121.76432173107797,
+   "reason": "protective_stop",
+   "hours": 1001.0
+  },
+  {
+   "symbol": "ALPINEUSDT",
+   "entry_ms": 1758974400000,
+   "exit_ms": 1759006800000,
+   "notional": 800.0,
+   "funding": 0.7314285213804403,
+   "basis_pnl": -4.245407891711494,
+   "fees": 2.638050344386185,
+   "pnl_net": -6.152029714717239,
+   "reason": "protective_stop",
+   "hours": 9.0
+  },
+  {
+   "symbol": "ALPINEUSDT",
+   "entry_ms": 1759017600000,
+   "exit_ms": 1759251600000,
+   "notional": 800.0,
+   "funding": 5.1016631203681255,
+   "basis_pnl": 60.00584781956951,
+   "fees": 2.703102074239245,
+   "pnl_net": 62.40440886569839,
+   "reason": "protective_stop",
+   "hours": 65.0
+  },
+  {
+   "symbol": "ALPINEUSDT",
+   "entry_ms": 1759262400000,
+   "exit_ms": 1759406400000,
+   "notional": 800.0,
+   "funding": 1.1050051724854686,
+   "basis_pnl": 0.4434881316344672,
+   "fees": 1.4644144940233068,
+   "pnl_net": 0.08407881009662899,
+   "reason": "funding_low",
+   "hours": 40.0
+  },
+  {
+   "symbol": "TUTUSDT",
+   "entry_ms": 1759708800000,
+   "exit_ms": 1760140800000,
+   "notional": 800.0,
+   "funding": 2.2664262671950643,
+   "basis_pnl": 2.005222618270409,
+   "fees": 1.6292406720757553,
+   "pnl_net": 2.642408213389718,
+   "reason": "funding_low",
+   "hours": 120.0
+  },
+  {
+   "symbol": "FORMUSDT",
+   "entry_ms": 1759896000000,
+   "exit_ms": 1761753600000,
+   "notional": 800.0,
+   "funding": 6.471550251656852,
+   "basis_pnl": 0.5984364217864595,
+   "fees": 1.711147838493234,
+   "pnl_net": 5.3588388349500775,
+   "reason": "funding_low",
+   "hours": 516.0
+  },
+  {
+   "symbol": "BROCCOLI714USDT",
+   "entry_ms": 1767571200000,
+   "exit_ms": 1767582000000,
+   "notional": 800.0,
+   "funding": 0.0,
+   "basis_pnl": -52.91865008957235,
+   "fees": 2.5900030467758848,
+   "pnl_net": -55.50865313634824,
+   "reason": "protective_stop",
+   "hours": 3.0
+  },
+  {
+   "symbol": "BROCCOLI714USDT",
+   "entry_ms": 1767585600000,
+   "exit_ms": 1767690000000,
+   "notional": 800.0,
+   "funding": 0.40276152573064117,
+   "basis_pnl": 60.201913225205885,
+   "fees": 2.704316704686618,
+   "pnl_net": 57.900358046249906,
+   "reason": "protective_stop",
+   "hours": 29.0
+  },
+  {
+   "symbol": "BROCCOLI714USDT",
+   "entry_ms": 1767700800000,
+   "exit_ms": 1767844800000,
+   "notional": 800.0,
+   "funding": 1.2314655760466104,
+   "basis_pnl": 0.6293354706990044,
+   "fees": 2.074827876773921,
+   "pnl_net": -0.21402683002830614,
+   "reason": "funding_low",
+   "hours": 40.0
+  },
+  {
+   "symbol": "币安人生USDT",
+   "entry_ms": 1767902400000,
+   "exit_ms": 1768064400000,
+   "notional": 800.0,
+   "funding": 0.9630604428386099,
+   "basis_pnl": 50.14463944601658,
+   "fees": 2.6946565713219526,
+   "pnl_net": 48.413043317533244,
+   "reason": "protective_stop",
+   "hours": 45.0
+  },
+  {
+   "symbol": "币安人生USDT",
+   "entry_ms": 1768449600000,
+   "exit_ms": 1770494400000,
+   "notional": 800.0,
+   "funding": 4.327868409060412,
+   "basis_pnl": 0.4390668180629973,
+   "fees": 1.695219437560435,
+   "pnl_net": 3.0717157895629743,
+   "reason": "funding_low",
+   "hours": 568.0
+  },
+  {
+   "symbol": "BANANAS31USDT",
+   "entry_ms": 1772928000000,
+   "exit_ms": 1773414000000,
+   "notional": 800.0,
+   "funding": 1.9458764693402308,
+   "basis_pnl": 76.28461111445438,
+   "fees": 2.7187421408572146,
+   "pnl_net": 75.5117454429374,
+   "reason": "protective_stop",
+   "hours": 135.0
+  },
+  {
+   "symbol": "BANANAS31USDT",
+   "entry_ms": 1774224000000,
+   "exit_ms": 1777363200000,
+   "notional": 800.0,
+   "funding": 11.91307892755547,
+   "basis_pnl": 0.593239446091701,
+   "fees": 2.017183078799957,
+   "pnl_net": 10.489135294847213,
+   "reason": "funding_low",
+   "hours": 872.0
+  },
+  {
+   "symbol": "币安人生USDT",
+   "entry_ms": 1780185600000,
+   "exit_ms": 1780257600000,
+   "notional": 800.0,
+   "funding": 0.7421594332090639,
+   "basis_pnl": 0.11856429602883622,
+   "fees": 2.6421938644387075,
+   "pnl_net": -1.7814701352008075,
+   "reason": "protective_stop",
+   "hours": 20.0
+  },
+  {
+   "symbol": "币安人生USDT",
+   "entry_ms": 1780272000000,
+   "exit_ms": 1780776000000,
+   "notional": 800.0,
+   "funding": 3.1576385859006426,
+   "basis_pnl": 31.10062729356858,
+   "fees": 2.6726159810631147,
+   "pnl_net": 31.585649898406107,
+   "reason": "protective_stop",
+   "hours": 140.0
+  },
+  {
+   "symbol": "DEXEUSDT",
+   "entry_ms": 1782230400000,
+   "exit_ms": 1783332000000,
+   "notional": 800.0,
+   "funding": 7.581360161337573,
+   "basis_pnl": 16.108373119843606,
+   "fees": 2.6585262205376408,
+   "pnl_net": 21.031207060643535,
+   "reason": "protective_stop",
+   "hours": 306.0
+  },
+  {
+   "symbol": "DEXEUSDT",
+   "entry_ms": 1783641600000,
+   "exit_ms": 1783645200000,
+   "notional": 800.0,
+   "funding": 0.0,
+   "basis_pnl": 21.16065459197847,
+   "fees": 2.665796250810158,
+   "pnl_net": 18.494858341168314,
+   "reason": "protective_stop",
+   "hours": 1.0
+  },
+  {
+   "symbol": "DEXEUSDT",
+   "entry_ms": 1783656000000,
+   "exit_ms": 1783846800000,
+   "notional": 800.0,
+   "funding": 1.1239998679672152,
+   "basis_pnl": 2.5832532852248278,
+   "fees": 2.644567897516003,
+   "pnl_net": 1.0626852556760396,
+   "reason": "protective_stop",
+   "hours": 53.0
+  },
+  {
+   "symbol": "DEXEUSDT",
+   "entry_ms": 1783886400000,
+   "exit_ms": 1784304000000,
+   "notional": 800.0000000000001,
+   "funding": 1.1886845738248275,
+   "basis_pnl": 0.15688432535438324,
+   "fees": 2.1003687710946224,
+   "pnl_net": -0.7547998719154116,
+   "reason": "funding_low",
+   "hours": 116.0
+  },
+  {
+   "symbol": "HFTUSDT",
+   "entry_ms": 1785974400000,
+   "exit_ms": 1785996000000,
+   "notional": 800.0,
+   "funding": 0.0,
+   "basis_pnl": 38.881702609725664,
+   "fees": 2.6856945158420356,
+   "pnl_net": 36.19600809388363,
+   "reason": "protective_stop",
+   "hours": 6.0
+  },
+  {
+   "symbol": "HFTUSDT",
+   "entry_ms": 1786003200000,
+   "exit_ms": 1786017600000,
+   "notional": 800.0,
+   "funding": 0.0,
+   "basis_pnl": -16.376276766207752,
+   "fees": 2.628767174583338,
+   "pnl_net": -19.00504394079109,
+   "reason": "protective_stop",
+   "hours": 4.0
+  },
+  {
+   "symbol": "HFTUSDT",
+   "entry_ms": 1786032000000,
+   "exit_ms": 1786093200000,
+   "notional": 800.0,
+   "funding": 39.85222221140003,
+   "basis_pnl": -612.1791021258035,
+   "fees": 2.0447746760646606,
+   "pnl_net": -574.3716545904681,
+   "reason": "protective_stop",
+   "hours": 17.0
+  },
+  {
+   "symbol": "TUTUSDT",
+   "entry_ms": 1786305600000,
+   "exit_ms": 1786323600000,
+   "notional": 800.0,
+   "funding": 0.9107406844758412,
+   "basis_pnl": -167.68468730647822,
+   "fees": 2.47707571568115,
+   "pnl_net": -169.2510223376835,
+   "reason": "protective_stop",
+   "hours": 5.0
+  },
+  {
+   "symbol": "TUTUSDT",
+   "entry_ms": 1786334400000,
+   "exit_ms": 1786636800000,
+   "notional": 800.0,
+   "funding": 0.4940846633609357,
+   "basis_pnl": 1.326701308050474,
+   "fees": 1.4077427853939826,
+   "pnl_net": 0.41304318601742707,
+   "reason": "funding_low",
+   "hours": 84.0
+  },
+  {
+   "symbol": "GUSDT",
+   "entry_ms": 1789804800000,
+   "exit_ms": 1789837200000,
+   "notional": 800.0,
+   "funding": 1.3780225261947208,
+   "basis_pnl": 80.13863367528873,
+   "fees": 2.7211228654739,
+   "pnl_net": 78.79553333600956,
+   "reason": "protective_stop",
+   "hours": 9.0
+  },
+  {
+   "symbol": "EPICUSDT",
+   "entry_ms": 1792281600000,
+   "exit_ms": 1793491200000,
+   "notional": 800.0,
+   "funding": 5.437545958143017,
+   "basis_pnl": -239.89360295152323,
+   "fees": 1.7365136768242557,
+   "pnl_net": -236.19257067020447,
+   "reason": "end_of_period",
+   "hours": 336.0
+  }
+ ]
+}

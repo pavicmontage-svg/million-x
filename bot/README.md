@@ -17,7 +17,8 @@ Isti Python kod (`src/mxbot`) radi u Dockeru na računalu i u Android aplikaciji
 | Backtest engine + risk modul (Faza 2) | gotovo – iste funkcije koristi i live |
 | Strategija A (Faza 3) | **prošla** OOS kriterije (tijesno) → `enabled: true` za demo · [izvještaj](../docs/reports/strategy_a/REPORT.md) |
 | Strategija C1/C2 (Faza 4) | **nije prošla** → isključena · [izvještaj](../docs/reports/strategy_c/REPORT.md) |
-| Strategija B (Faza 5) | [izvještaj](../docs/reports/strategy_b/REPORT.md) |
+| Strategija B (Faza 5) | **nije prošla** (OOS gubitak, DD 25 % kapitala za B) → isključena · [izvještaj](../docs/reports/strategy_b/REPORT.md) |
+| Usporedba A/B/C | **najuspješnija je A** · [COMPARISON.md](../docs/reports/COMPARISON.md) |
 | Izvršenje uživo: paper/demo, rekoncilijacija, watchdogovi, kill switch (Faza 6) | gotovo, testirano na lažnoj burzi; paper 1 tjedan + demo ≥ 4 tjedna pokreće vlasnik |
 
 ## Naredbe

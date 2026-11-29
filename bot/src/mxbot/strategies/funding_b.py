@@ -138,6 +138,10 @@ class SymbolData:
     s_t: Optional[np.ndarray] = None     # 1h spot open time
     s_o: Optional[np.ndarray] = None
     s_c: Optional[np.ndarray] = None
+    spot_last_ms: Optional[int] = None   # last spot trading day (spot delisting also ends the trade)
+
+    def trading_end_ms(self) -> int:
+        return min(self.last_ms, self.spot_last_ms) if self.spot_last_ms else self.last_ms
 
 
 @dataclass
@@ -237,21 +241,33 @@ def simulate(data: dict[str, SymbolData], p: BParams, *, capital: float, start_m
 
     last_stop_check: dict[str, int] = {}
     last_eq = -10 ** 18
+
+    def delist_time(d: SymbolData) -> Optional[int]:
+        """Announcement time, approximated as `delist_notice_days` before the last trading day of
+        EITHER leg (perp or spot). Known only from then on: no earlier blocking (no lookahead)."""
+        end = d.trading_end_ms()
+        return end - p.delist_notice_days * DAY if end < data_end_ms - 3 * DAY else None
+
     for ts, sym in events:
         d = data[sym]
-        # protective stop on the short leg (mark price), checked bar by bar since the last event
         for s in list(pos):
             ds, ps = data[s], pos[s]
             if ds.h_t is None:
                 continue
-            a = int(np.searchsorted(ds.h_t, last_stop_check.get(s, ps.entry_ms), side="right"))
-            b = int(np.searchsorted(ds.h_t, ts, side="right"))
-            hit = np.nonzero(ds.h_mh[a:b] >= ps.stop)[0]
-            last_stop_check[s] = ts
+            # protective stop on the short leg (mark price): only 1h bars that CLOSED before ts
+            a = int(np.searchsorted(ds.h_t, last_stop_check.get(s, ps.entry_ms), side="left"))
+            b = int(np.searchsorted(ds.h_t, ts - HOUR, side="right"))
+            hit = np.nonzero(ds.h_mh[a:b] >= ps.stop)[0] if b > a else []
+            last_stop_check[s] = max(last_stop_check.get(s, ps.entry_ms), ts)
             if len(hit):
                 k = a + int(hit[0])
                 fill = max(ds.h_po[k], ps.stop) * (1 + p.slippage * p.stop_slip_mult)
                 close(s, int(ds.h_t[k]) + HOUR, "protective_stop", perp_fill=fill)
+                continue
+            # delisting: forced exit even when the symbol has no more funding events
+            dl = delist_time(ds)
+            if dl is not None and ts >= dl and s != sym:
+                close(s, (dl // HOUR) * HOUR, "delisting")
         # funding settlement for an open position
         if sym in pos:
             ps = pos[sym]
@@ -265,7 +281,7 @@ def simulate(data: dict[str, SymbolData], p: BParams, *, capital: float, start_m
             res.equity.append((ts, mtm(ts)))
             last_eq = ts
         res.checks += 1
-        delist_at = d.last_ms - p.delist_notice_days * DAY if d.last_ms < data_end_ms - 3 * DAY else None
+        delist_at = delist_time(d)
         if sym in pos:
             ps = pos[sym]
             fs = funding_stats(d.funding_t, d.funding_r, ts)
@@ -277,8 +293,8 @@ def simulate(data: dict[str, SymbolData], p: BParams, *, capital: float, start_m
                 close(sym, ts, why)
             continue
         # ---- entry (cheap universe checks first)
-        if delist_at is not None and ts >= delist_at - 7 * DAY:
-            bump("delisting_window")
+        if delist_at is not None and ts >= delist_at:
+            bump("delisting_announced")
             continue
         di = int(np.searchsorted(d.day, (ts // DAY) * DAY)) - 1          # previous full day
         si = int(np.searchsorted(d.spot_day, (ts // DAY) * DAY)) - 1

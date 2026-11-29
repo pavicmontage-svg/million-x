@@ -39,7 +39,8 @@ def load_daily(data_dir: str, symbols: list[str]) -> dict[str, SymbolData]:
         out[s] = SymbolData(s, ft, fd["funding_rate"].to_numpy(dtype=float), pd_["open_time"].to_numpy(dtype="int64"),
                             pd_["quote_volume"].to_numpy(dtype=float), sd["open_time"].to_numpy(dtype="int64"),
                             sd["quote_volume"].to_numpy(dtype=float), int(pd_["open_time"].iloc[0]),
-                            int(pd_["open_time"].iloc[-1]) + DAY)
+                            int(pd_["open_time"].iloc[-1]) + DAY,
+                            spot_last_ms=int(sd["open_time"].iloc[-1]) + DAY)
     return out
 
 
@@ -236,7 +237,7 @@ def render(res: dict[str, Any]) -> str:
                                        ("max_dd_pct_of_b_capital", "Max DD % (B)")]), "",
          "## Model i ograničenja (iskreno)", "",
          "- **Ulaz, izlaz i stop.** Ulaz i izlaz su na otvaranju 1h svijeće nakon obračuna fundinga. Fee je 0,1 % na spot i 0,05 % taker na perp, uz slippage od 5 bps po nozi na oba kraja. Ulaz u 5 dijelova modeliran je kao jedno izvršenje sa slippageom. Zaštitni stop je 20 % iznad ulaza, okida se po mark cijeni s dvostrukim slippageom, a spot noga se prodaje sat kasnije.",
-         "- **Što nije modelirano.** Kretanje margina na +10 % ne mijenja PnL. ADL nema povijesnih podataka. Oznake monitoringa ne mogu se rekonstruirati unatrag. Najava delistinga aproksimirana je s 7 dana prije zadnjeg dana trgovanja, a 14 dana prije toga nema novih ulaza.",
+         "- **Što nije modelirano.** Kretanje margina na +10 % ne mijenja PnL. ADL nema povijesnih podataka. Oznake monitoringa ne mogu se rekonstruirati unatrag. Najava delistinga (perpa ili spota, što prije) aproksimirana je s 7 dana prije zadnjeg dana trgovanja. Od tada nema novih ulaza, a otvorena pozicija se zatvara (bez ranijeg blokiranja, dakle bez gledanja u budućnost).",
          "- **Isključeni simboli.** Isključeni su 1000×-perpovi (npr. 1000PEPEUSDT), jer bi noge trebale omjer 1000:1. Često su to memecoini s visokim fundingom, pa je to vjerojatno konzervativno.",
          "- **Razdoblje.** Funding arhive su mjesečne, pa backtest završava 31. 10. 2026.",
          "- **v2.3.** Ranije istraživanje (v2.3) procijenilo je funding carry na oko 4 % godišnje uz vrlo mali drawdown. Ovdje je riječ o drugoj, strožoj izvedbi: spot + perp, test troškova i univerzum point-in-time.",

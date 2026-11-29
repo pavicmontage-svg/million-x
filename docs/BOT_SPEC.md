@@ -411,10 +411,13 @@ Izvještaji (generirani kodom, brojevi nisu ručno upisani): `docs/reports/strat
 | A | **prolazi tijesno**: 175 tradeova, expectancy +0,17R, PF 1,31, max DD 6,4 %, CAGR ≈ 3,9 % | `enabled: true` (demo) |
 | C1 | ne prolazi (expectancy < 0, PF < 1,3) | `enabled: false` |
 | C2 | ne prolazi (premalo tradeova, expectancy < 0) | `enabled: false` |
-| B | vidi `docs/reports/strategy_b/REPORT.md` | prema presudi |
+| B | ne prolazi: OOS −349 USDT (−4,1 %/god. na kapital za B), max DD 25 % kapitala za B (prag 5 %); in-sample 2020–2023 bio je +11,4 %/god. | `enabled: false` |
 | Portfelj | Monte Carlo p95 max DD < 15 % → prolazi | – |
 
+**Najuspješnija: A** (jedina prolazi). Usporedba: `docs/reports/COMPARISON.md`.
+
 **Napomene (iskreno)**
+- B je na in-sample dijelu bio dobar (funding 2020–2021), ali na OOS-u ga je pojeo basis. Perp je divergirao od spota oko delistinga i squeezeova, pa se zaštitni stop od 20 % okinuo u 35 od 55 tradeova. U simulaciji B pronađene su i ispravljene dvije greške: provjera stopa gledala je u svijeću koja još traje, a delisting spot para nije se prepoznavao. Obje greške su sada pokrivene testovima.
 - A je jedina uključena strategija, a prednost joj je mala: u 5 % Monte Carlo simulacija iste duljine rezultat je gubitak. Demo (najmanje 4 tjedna) i plan skaliranja iz Faze 7 služe upravo da se to provjeri.
 - Uz zadane limite ukupni limit otvorenog rizika (2 %) ne može proraditi, jer je limit po smjeru 0,9 %, a 2 × 0,9 < 2. Ostaje kao sigurnosna mreža za slučaj promjene postavki.
 - Backtest ne koristi `capital_cap`, tako da se vidi compounding. Live sizing koristi min(kapital, `capital_cap`).
