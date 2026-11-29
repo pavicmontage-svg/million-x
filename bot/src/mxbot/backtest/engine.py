@@ -78,6 +78,8 @@ class Stream:
     donchian_exit: dict[str, tuple[np.ndarray, np.ndarray]] = field(default_factory=dict)  # (low_n, high_n)
     dynamic_target: dict[str, np.ndarray] = field(default_factory=dict)
     signal_exit: dict[str, Callable[[int, ManagedPosition], Optional[str]]] = field(default_factory=dict)
+    dynamic_target_fn: dict[str, Callable[[int, ManagedPosition], Optional[tuple[float, float]]]] = field(
+        default_factory=dict)
     # optional per-bar override (C: forced close at 23:55 inside the last 15m bar)
     intrabar_override: Optional[Callable[[int], Optional[dict]]] = None
     priority: int = 0
@@ -274,13 +276,15 @@ class Backtest:
         # spec 7.1 filters (estimated with the signal close)
         est_entry = sig.limit_price if sig.limit_price is not None else sig.ref_price
         stop_est = sig.stop_for(est_entry)
-        if cost_fraction_of_r(est_entry, stop_est, cm) > sig.max_cost_fraction:
+        ecm = CostModel(cm.maker, cm.maker, 0.0, 1.0) if sig.limit_price is not None else cm
+        costs = ecm.entry_cost_per_unit(est_entry) + cm.stop_exit_cost_per_unit(stop_est)
+        if costs / max(abs(est_entry - stop_est), 1e-12) > sig.max_cost_fraction:
             self._count(strat, "cost_filter")
             return False
         if sig.min_rr is not None:
             tgt = sig.target_price if sig.target_price is not None else \
                 est_entry + sig.side * (sig.target_r or 2.0) * abs(est_entry - stop_est)
-            if reward_risk(est_entry, stop_est, tgt, cm) < sig.min_rr:
+            if (abs(tgt - est_entry) - costs) / (abs(est_entry - stop_est) + costs) < sig.min_rr:
                 self._count(strat, "rr_filter")
                 return False
         lf = self._last_funding(sym, ts)
@@ -294,7 +298,6 @@ class Backtest:
         if fill_price is None and sig.limit_price is not None:
             # place a post-only limit order; it fills later only if price trades through it
             self.pending_limits[sym] = _Pending(sig, st, sig.index + sig.limit_valid_bars)
-            self.gov.on_entry(strat, sym)
             self._count(strat, "limit_placed")
             return True
         nxt = sig.index + 1
@@ -324,7 +327,7 @@ class Backtest:
         if not liquidation_ok(sig.side, fill, stop, liq, self.cfg.liquidation_multiple):
             self._count(strat, "liquidation_distance")
             return False
-        cost_unit = cm.trade_costs_per_unit(fill, stop)
+        cost_unit = (fill * cm.maker if maker else cm.entry_cost_per_unit(fill)) + cm.stop_exit_cost_per_unit(stop)
         p = ManagedPosition(strat, sym, sig.side, fill, int(st.open_time[min(nxt, len(st.o) - 1)]), qty, stop,
                             cost_unit, signal_time=ts)
         if sig.target_r:
@@ -336,8 +339,7 @@ class Backtest:
         self.positions[sym] = (p, st)
         self._fee(fill * qty * (cm.maker if maker else cm.taker), ts)
         p.fees += fill * qty * (cm.maker if maker else cm.taker)
-        if fill_price is None:
-            self.gov.on_entry(strat, sym)
+        self.gov.on_entry(strat, sym)
         self._count(strat, "entered")
         return True
 
@@ -437,6 +439,11 @@ class Backtest:
                                         donchian_level=don_level,
                                         signal_exit_reason=sx(i, p) if sx else None,
                                         dynamic_target=float(dyn[i]) if dyn is not None else None)
+                    dfn = st.dynamic_target_fn.get(p.strategy)
+                    if dfn is not None and sym in self.positions and not any(a.kind == "exit" for a in acts):
+                        tg = dfn(i, p)
+                        if tg is not None:
+                            acts.append(Action("set_target", price=tg[0], fraction=tg[1]))
                     self._apply_actions(st, i, ts, acts)
                 if self.killed_at is not None:
                     continue

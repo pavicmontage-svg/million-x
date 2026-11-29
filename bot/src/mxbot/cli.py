@@ -22,7 +22,6 @@ from .runtime.clock import now_ms
 log = logging.getLogger("mxbot.cli")
 
 NOT_YET = {
-    "backtest": "Faza 2 (backtest engine)",
     "paper": "Faza 6 (izvršenje uživo bez rizika)",
     "demo": "Faza 6 (izvršenje uživo bez rizika)",
     "status": "Faza 6",
@@ -187,6 +186,31 @@ def cmd_telegram_test(args: argparse.Namespace) -> int:
     return asyncio.run(run())
 
 
+def cmd_backtest(args: argparse.Namespace) -> int:
+    settings, _ = load(args)
+    data_dir = settings.general.data_dir
+    out_root = Path(args.out)
+    if args.strategy in ("A", "all"):
+        from .research import strategy_a
+        r = strategy_a.run(settings, data_dir, str(out_root / "strategy_a"))
+        print("A:", "PROLAZI" if r["acceptance"]["passed"] else "NE PROLAZI", r["acceptance"]["reasons"])
+    if args.strategy in ("C", "all"):
+        from .research import strategy_c
+        r = strategy_c.run(settings, data_dir, str(out_root / "strategy_c"))
+        for sub, part in r["parts"].items():
+            print(f"{sub}:", "PROLAZI" if part["acceptance"]["passed"] else "NE PROLAZI", part["acceptance"]["reasons"])
+    if args.strategy in ("B", "all"):
+        from .research import strategy_b
+        r = strategy_b.run(settings, data_dir, str(out_root / "strategy_b"))
+        print("B:", "PROLAZI" if r["acceptance"]["passed"] else "NE PROLAZI", r["acceptance"]["reasons"])
+    if args.strategy in ("portfolio", "all"):
+        from .research import portfolio
+        r = portfolio.run(settings, data_dir, str(out_root / "portfolio"))
+        print("Portfelj MC p95 max DD:", r.get("mc_p95_dd"))
+    print(f"Izvještaji: {out_root}")
+    return 0
+
+
 def cmd_not_yet(args: argparse.Namespace) -> int:
     print(f"'{args.command}' još nije implementirano - dolazi u: {NOT_YET[args.command]}.")
     return 2
@@ -236,6 +260,11 @@ def build_parser() -> argparse.ArgumentParser:
     tg = sub.add_parser("telegram-test", help="send a Telegram test message / find chat id")
     tg.add_argument("--find-chat-id", action="store_true")
     tg.set_defaults(fn=cmd_telegram_test)
+
+    bt = sub.add_parser("backtest", help="full validation + reports (spec 10)")
+    bt.add_argument("--strategy", choices=["A", "B", "C", "portfolio", "all"], default="all")
+    bt.add_argument("--out", default="data/reports/backtest")
+    bt.set_defaults(fn=cmd_backtest)
 
     sub.add_parser("live", help="locked until Phase 7").set_defaults(fn=cmd_live)
     for name in NOT_YET:
