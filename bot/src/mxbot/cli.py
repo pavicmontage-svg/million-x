@@ -200,7 +200,10 @@ def cmd_backtest(args: argparse.Namespace) -> int:
         from .research import portfolio
         r = portfolio.run(settings, data_dir, str(out_root / "portfolio"))
         print("Portfelj MC p95 max DD:", r.get("mc_p95_dd"))
-    print(f"Izvještaji: {out_root}")
+    from .research import compare
+    cmp = compare.build(str(out_root))
+    print("Najuspješnija:", cmp["best"] or "nijedna ne prolazi kriterije")
+    print(f"Izvještaji: {out_root} (usporedba: COMPARISON.md)")
     return 0
 
 
