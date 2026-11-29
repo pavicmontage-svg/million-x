@@ -138,7 +138,17 @@ def _counts(it) -> dict[str, int]:
 def run(settings: Settings, data_dir: str, out_dir: str, *, fetch: bool = True) -> dict[str, Any]:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    listing = json.loads((Path(data_dir) / "b_universe_listing.json").read_text())
+    lp = Path(data_dir) / "b_universe_listing.json"
+    if not lp.exists():
+        # first run: build the point-in-time candidate list from the archive bucket listing
+        # (then download daily data with `python scripts/download_b_daily.py`)
+        from ..data.universe import build_candidate_list, months_for
+        exclude = set(settings.strategy_a.symbols) | set(settings.strategy_c.symbols)
+        r = asyncio.run(build_candidate_list(exclude))
+        m = asyncio.run(months_for(r["candidates"], "data/futures/um/monthly/klines/{symbol}/1d/"))
+        lp.parent.mkdir(parents=True, exist_ok=True)
+        lp.write_text(json.dumps({"candidates": r["candidates"], "perp_1d_months": m}))
+    listing = json.loads(lp.read_text())
     p = BParams.from_settings(settings)
     data = load_daily(data_dir, listing["candidates"])
     need = candidate_months(data, p, ms(IS[0]), ms(OOS[1]))
