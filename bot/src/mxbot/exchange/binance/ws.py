@@ -122,6 +122,8 @@ class WsConnection:
                                           "max_size": 8 * 1024 * 1024}
                 if "proxy" in inspect.signature(connect.__init__).parameters:
                     kwargs["proxy"] = self.proxy
+                if url.startswith("wss://"):
+                    kwargs["ssl"] = _ssl_context()
                 async with connect(url, **kwargs) as ws:
                     self._ws = ws
                     self.stats.connects += 1
@@ -160,6 +162,27 @@ class WsConnection:
             except asyncio.TimeoutError:
                 pass
             backoff = min(backoff * 2, self.max_backoff_s)
+
+
+_SSL_CTX = None
+
+
+def _ssl_context():
+    """TLS context using certifi's CA bundle (same as httpx). Inside the Android app Python's
+    default context has no system CA store, so wss:// would fail without this."""
+    global _SSL_CTX
+    if _SSL_CTX is None:
+        import ssl
+        try:
+            import certifi
+            _SSL_CTX = ssl.create_default_context(cafile=certifi.where())
+        except ImportError:
+            _SSL_CTX = ssl.create_default_context()
+        import os
+        extra = os.environ.get("SSL_CERT_FILE")
+        if extra and os.path.exists(extra):
+            _SSL_CTX.load_verify_locations(extra)
+    return _SSL_CTX
 
 
 def _stream_name(msg: dict[str, Any]) -> str:

@@ -77,6 +77,8 @@ async def test_paper_runtime_enters_on_signal_and_exits_on_stop(tmp_path):
     await rt.on_bar_close("BTCUSDT")
     lp = rt.positions.get("BTCUSDT")
     assert lp is not None and lp.mp.side == 1
+    w = rt.watch["BTCUSDT"]                                  # what the app shows under "Što bot prati"
+    assert w["regime"] == "TREND_UP" and w["close"] == pytest.approx(float(c[-1])) and w["to_long_breakout_pct"] is not None
     risk_cash = lp.mp.initial_risk_cash
     assert risk_cash == pytest.approx(5_000 * 0.004, rel=0.02)   # 0.4 % of min(capital, capital_cap=5000)
     # the market falls through the stop -> paper stop exit, governor informed

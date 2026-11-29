@@ -191,10 +191,12 @@ async def job_status(settings, secrets, args, cancelled) -> dict[str, Any]:
         st = data / f"status-{mode}.json"
         hb = data / f"heartbeat-{mode}"
         db = settings.general.db_path if mode == "demo" else str(data / "paper.sqlite")
-        trades = LiveState(Store(db)).trades() if Path(db).exists() else []
+        store = Store(db) if Path(db).exists() else None
+        trades = LiveState(store).trades() if store else []
+        signals = [{"ts": r["ts_ms"], **r["data"]} for r in store.audit_rows("signal", limit=15)] if store else []
         out[mode] = {"status": json.loads(st.read_text()) if st.exists() else None,
                      "heartbeat_age_s": (now_ms() - int(hb.read_text())) / 1000 if hb.exists() else None,
-                     "trades": trades[-20:], "n_trades": len(trades),
+                     "trades": trades[-20:], "n_trades": len(trades), "signals": signals,
                      "avg_r": sum(t["r"] for t in trades) / len(trades) if trades else None,
                      "pnl": sum(t["pnl_net"] for t in trades)}
     return out

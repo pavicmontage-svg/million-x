@@ -24,7 +24,9 @@ class BotService : Service() {
         val mode = intent?.getStringExtra(EXTRA_MODE) ?: prefs.getString("mode", null) ?: return START_NOT_STICKY
         if (running.value != null) return START_STICKY
         prefs.edit().putString("mode", mode).putBoolean("want_running", true).apply()
-        startForeground(NOTIF_ID, notification("Bot radi: ${label(mode)}"), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        val fgsType = if (android.os.Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                      else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        startForeground(NOTIF_ID, notification("Bot radi: ${label(mode)}"), fgsType)
         _running.value = mode
         val wl = (getSystemService(Context.POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mxbot:bot").apply { acquire() }

@@ -63,7 +63,7 @@ def depth_slippage_bps(book: dict[str, Any], side: int, qty: float) -> float:
 
 class BotRuntime:
     def __init__(self, settings: Settings, secrets: Secrets, mode: str, *, notifier: Any = None,
-                 clients: Optional[BinanceClients] = None):
+                 clients: Optional[BinanceClients] = None, market_data: Optional[BinanceFutures] = None):
         if mode not in ("paper", "demo"):
             raise ValueError("mode must be paper or demo (live is locked until Phase 7)")
         if settings.strategy_b.enabled or settings.strategy_c.enabled:
@@ -75,6 +75,8 @@ class BotRuntime:
         self.symbols = list(settings.strategy_a.symbols) if settings.strategy_a.enabled else []
         self.params = trend_a.AParams.from_settings(settings)
         self.clients = clients
+        self._md_override = market_data
+        self.watchdog_interval_s = 15.0
         self.buffers = {s: BarBuffer(s, "4h") for s in self.symbols}
         self.marks: dict[str, float] = {}
         self.positions: dict[str, LivePosition] = {}
@@ -85,6 +87,8 @@ class BotRuntime:
         self.costs: dict[str, CostModel] = {}
         self.last_funding_seen: dict[str, int] = {}
         self.ws: list[WsConnection] = []
+        self.watch: dict[str, dict[str, Any]] = {}
+        self.market_data_source = ""
         self.started_ms = now_ms()
         data = Path(settings.general.data_dir)
         self.status_path = data / f"status-{mode}.json"
@@ -105,9 +109,20 @@ class BotRuntime:
             self.clients = make_clients(self.s, self.secrets)
         self.f: BinanceFutures = self.clients.futures
         # paper runs on LIVE public market data (no keys needed); demo on the demo endpoints
+        self.market_data_source = "demo"
         if self.mode == "paper":
-            self.md = BinanceFutures(BinanceHttp(self.s.exchange.live.futures_rest, timeout_s=15))
+            self.md = self._md_override or BinanceFutures(BinanceHttp(self.s.exchange.live.futures_rest, timeout_s=15))
             self.ws_base = self.s.exchange.live.futures_ws
+            self.market_data_source = "live (javni podaci)"
+            try:
+                await self.md.sync_time()
+            except ExchangeError as e:
+                # e.g. HTTP 451 at a restricted location: paper continues on DEMO market data
+                log.warning("live public market data unavailable (%s): using demo market data", e)
+                await self.md.aclose()
+                self.md = self.f
+                self.ws_base = self.s.exchange.demo.futures_ws
+                self.market_data_source = f"demo (live nedostupan: {e.http_status or type(e).__name__})"
         else:
             self.md = self.f
             self.ws_base = self.s.endpoints().futures_ws
@@ -160,6 +175,7 @@ class BotRuntime:
         for s in self.symbols:
             n = await backfill(self.md, self.buffers[s], HISTORY_BARS_4H)
             log.info("%s: %d bars of 4h history, gaps %d", s, n, self.buffers[s].gaps())
+            self._update_watch(s)
 
     def _on_trade_closed(self, strategy: str, pnl: float) -> None:
         for ev in self.gov.on_trade_closed(strategy, pnl, now_ms()):
@@ -236,10 +252,31 @@ class BotRuntime:
                     asyncio.ensure_future(self.reconcile_symbol(sym))
 
     # ---- bar close: exits first, then signals ---------------------------------------------
+    def _update_watch(self, sym: str, f=None) -> None:
+        from ..regime import NAMES
+        buf = self.buffers[sym]
+        if len(buf.c) < 30:
+            return
+        t, o, h, l, c, v = buf.arrays()
+        f = f or trend_a.features(h, l, c, v, self.params)
+        last = float(c[-1])
+        self.watch[sym] = {
+            "close": last, "bar_open": int(t[-1]), "next_close": int(t[-1]) + 2 * buf.tf,
+            "regime": NAMES.get(int(f.regime[-1]), "?"),
+            "donchian_high": float(f.don_hi[-1]) if f.don_hi[-1] == f.don_hi[-1] else None,
+            "donchian_low": float(f.don_lo[-1]) if f.don_lo[-1] == f.don_lo[-1] else None,
+            "to_long_breakout_pct": (float(f.don_hi[-1]) / last - 1) * 100 if f.don_hi[-1] == f.don_hi[-1] else None,
+            "to_short_breakout_pct": (1 - float(f.don_lo[-1]) / last) * 100 if f.don_lo[-1] == f.don_lo[-1] else None,
+            "volume_ratio": float(v[-1] / f.vol_avg[-1]) if f.vol_avg[-1] == f.vol_avg[-1] and f.vol_avg[-1] else None,
+            "atr_percentile": float(f.atr_rank[-1] * 100) if f.atr_rank[-1] == f.atr_rank[-1] else None,
+            "mark": self.marks.get(sym),
+        }
+
     async def on_bar_close(self, sym: str) -> None:
         buf = self.buffers[sym]
         t, o, h, l, c, v = buf.arrays()
         f = trend_a.features(h, l, c, v, self.params)
+        self._update_watch(sym, f)
         lp = self.positions.get(sym)
         if lp is not None and lp.mp.qty > 0:
             await self._manage(lp, float(h[-1]), float(l[-1]), float(c[-1]), float(f.atr_trail[-1]),
@@ -436,27 +473,30 @@ class BotRuntime:
 
     async def _watchdog(self) -> None:
         now = now_ms()
-        ok = True
-        for s, buf in self.buffers.items():
-            if not buf.is_current(now, int(self.s.risk.candle_late_s * 1000)):
-                added = await backfill(self.md, buf, 5)
-                if added:
-                    log.warning("%s: closed bar was late on the stream, filled from REST", s)
-                    await self.on_bar_close(s)
-                ok = ok and buf.is_current(now, int(self.s.risk.candle_late_s * 1000))
+        streams_ok = True
         market = next((w for w in self.ws if w.name == "market"), None)
         if market is not None:
             for s in self.symbols:
                 if market.stats.silent_for(f"{s.lower()}@markPrice@1s") > self.s.risk.data_stale_s or \
                         market.stats.silent_for(f"{s.lower()}@kline_4h") > self.s.risk.data_stale_s:
-                    ok = False
+                    streams_ok = False
         errs = self.f.http.usage.consecutive_errors if self.mode == "demo" else 0
         if errs >= self.s.risk.brakes.max_consecutive_api_errors:
-            ok = False
+            streams_ok = False
             await self.notify.send(f"{errs} uzastopnih API grešaka – nema novih ulaza.", "warning")
+        grace = int(self.s.risk.candle_late_s * 1000)
+        late = [s for s, b in self.buffers.items() if not b.is_current(now, grace)]
+        filled = []
+        for s in late:
+            if await backfill(self.md, self.buffers[s], 5):
+                log.warning("%s: closed bar was late on the stream, filled from REST", s)
+                filled.append(s)
+        ok = streams_ok and all(b.is_current(now, grace) for b in self.buffers.values())
         if ok != self.data_ok:
             log.info("data freshness: %s", "OK" if ok else "STALE")
         self.data_ok = ok
+        for s in filled:            # data complete again -> the late bar is processed normally
+            await self.on_bar_close(s)
         if self.kill_flag.exists():
             await self.kill("KILL flag file")
         if self.stop_file.exists():
@@ -508,7 +548,8 @@ class BotRuntime:
                   "governor": self.gov.to_dict() if hasattr(self, "gov") else None,
                   "positions": [{**lp.state()["mp"], "stop_cid": lp.stop_cid} for lp in self.positions.values()],
                   "last_bars": {s: b.t[-1] if b.t else None for s, b in self.buffers.items()},
-                  "marks": self.marks}
+                  "marks": self.marks, "watch": self.watch, "market_data": self.market_data_source,
+                  "strategies": ["A"] if self.symbols else [], "symbols": self.symbols}
             self.status_path.write_text(json.dumps(st, default=str, indent=1))
         except Exception:
             log.exception("status write failed")
@@ -569,7 +610,7 @@ class BotRuntime:
             await self.notify.send(f"Bot pokrenut ({self.mode}), strategije: {'A' if self.symbols else 'nijedna'}, "
                                    f"simboli: {', '.join(self.symbols) or '-'}"
                                    + (f". BLOKIRANO: {self.blocked_reason}" if self.blocked_reason else ""), "info")
-            loops = [self._loop(15, self._watchdog), self._loop(60, self._equity_tick),
+            loops = [self._loop(self.watchdog_interval_s, self._watchdog), self._loop(60, self._equity_tick),
                      self._loop(self.s.monitoring.heartbeat_interval_s, self._heartbeat),
                      self._loop(self.s.risk.reconcile_interval_s, self.reconcile_all),
                      self._loop(300, self._funding_tick), self._loop(60, self._daily_report)]

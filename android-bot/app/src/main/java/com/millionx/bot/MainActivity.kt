@@ -87,7 +87,7 @@ private fun App() {
         ) {
             Spacer(Modifier.height(12.dp))
             Text("MILLION-X Bot", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text("v0.2.0 · Faza 6 · samo Binance DEMO · live zaključan", color = Muted, fontSize = 13.sp)
+            Text("v0.3.0 · strategija A · paper / Binance DEMO · live zaključan", color = Muted, fontSize = 13.sp)
             Spacer(Modifier.height(12.dp))
             when (tab) {
                 Tab.STATUS -> StatusScreen()
@@ -161,6 +161,9 @@ private fun share(ctx: Context, title: String, text: String) {
         .putExtra(Intent.EXTRA_TEXT, text)
     ctx.startActivity(Intent.createChooser(i, title))
 }
+
+private fun fmtPct(o: JSONObject, k: String) = if (o.isNull(k)) "–" else "%.2f %%".format(o.optDouble(k))
+private fun fmtNum(o: JSONObject, k: String) = if (o.isNull(k)) "–" else "%.2f".format(o.optDouble(k))
 
 private fun statusColor(s: String) = when (s) {
     "PASS" -> Green; "FAIL" -> Red; "WARN" -> Amber; else -> Muted
@@ -473,6 +476,34 @@ private fun BotScreen() {
                 if (ps.length() == 0) Text("Nema otvorenih pozicija.", color = Muted, fontSize = 13.sp)
                 Text("Zatvorenih tradeova: ${o.optInt("n_trades")} · PnL ${"%.2f".format(o.optDouble("pnl"))} USDT" +
                         (if (!o.isNull("avg_r")) " · prosj. R ${"%.2f".format(o.optDouble("avg_r"))}" else ""), fontSize = 13.sp)
+                if (st.optString("market_data").isNotEmpty())
+                    Text("Tržišni podaci: ${st.optString("market_data")}", fontSize = 12.sp, color = Muted)
+            }
+            val watch = st.optJSONObject("watch")
+            if (watch != null && watch.length() > 0) Card {
+                Text("Što bot prati (strategija A, 4h)", fontWeight = FontWeight.SemiBold)
+                Text("Long ulaz: zatvaranje 4h svijeće iznad Donchian high uz režim TREND gore, volumen ≥ 1,2× i ATR ispod 90. percentila (short simetrično).",
+                    color = Muted, fontSize = 12.sp)
+                for (sym in watch.keys()) {
+                    val w = watch.getJSONObject(sym)
+                    val nextClose = java.text.SimpleDateFormat("dd.MM. HH:mm", java.util.Locale.ROOT).format(java.util.Date(w.optLong("next_close")))
+                    Text("$sym · ${"%.6g".format(w.optDouble("close"))} · ${w.optString("regime")}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
+                        modifier = Modifier.padding(top = 6.dp))
+                    Text("do long proboja ${fmtPct(w, "to_long_breakout_pct")} · do short proboja ${fmtPct(w, "to_short_breakout_pct")} · " +
+                            "volumen ${fmtNum(w, "volume_ratio")}× · ATR pct ${fmtNum(w, "atr_percentile")} · sljedeće zatvaranje $nextClose",
+                        fontSize = 12.sp, color = Muted)
+                }
+            }
+            val sigs = o.optJSONArray("signals")
+            if (sigs != null && sigs.length() > 0) Card {
+                Text("Zadnji signali", fontWeight = FontWeight.SemiBold)
+                for (i in 0 until sigs.length()) {
+                    val g = sigs.getJSONObject(i)
+                    val ts = java.text.SimpleDateFormat("dd.MM. HH:mm", java.util.Locale.ROOT).format(java.util.Date(g.optLong("ts")))
+                    val blocked = if (g.isNull("blocked")) "OTVOREN" else "nije otvoren: ${g.optString("blocked")}"
+                    Text("$ts ${g.optString("symbol")} ${if (g.optInt("side") > 0) "LONG" else "SHORT"} @ ${"%.6g".format(g.optDouble("price"))} – $blocked",
+                        fontSize = 12.sp, color = if (g.isNull("blocked")) Green else Muted)
+                }
             }
         }
     }
