@@ -64,7 +64,32 @@ Izvještaj se sprema u `bot/data/reports/integration-<datum>.md` (čitljiv) i `.
 
 **Pošalji mi obje datoteke**, na primjer tako da ih zalijepiš u chat. U njima nema ključeva. Iz njih utvrđujem što se u demo okruženju razlikuje od dokumentacije: routed WebSocket putanje, -4045 limit, postupak zamjene stopa i radi li transfer.
 
-## 5. Česti problemi
+## 5. Pokretanje bota: paper tjedan, zatim demo (Faza 6)
+
+Uključena je samo strategija A, jer je jedina prošla validaciju (izvještaji su u `docs/reports/`).
+
+**1. Paper, 1 tjedan.** Signali i simulirana izvršenja idu na stvarnim (live) tržišnim podacima. Nalozi se ne šalju i ključ nije potreban.
+```bash
+docker compose --profile paper up -d paper
+docker compose run --rm mxbot status            # stanje, pozicije, stopovi, limiti
+docker compose logs -f paper                    # log uživo
+```
+
+**2. Demo, najmanje 4 tjedna.** Bot trguje na Binance Demo Tradingu, a vanjski watchdog šalje upozorenje ako bot utihne na više od 10 minuta.
+```bash
+docker compose --profile paper down             # zaustavi paper
+docker compose --profile bot up -d bot watchdog
+```
+
+**Upravljanje botom**
+- Zaustavljanje: `docker compose --profile bot stop bot`. Otvorene pozicije ostaju zaštićene stopovima na burzi.
+- Kill switch: `docker compose run --rm mxbot kill`. Otkazuje sve naloge, zatvara sve pozicije i zaustavlja bota.
+- Nakon kill switcha: `docker compose run --rm mxbot restart --reset-peak`, pa ponovno `up -d bot`. Bot kreće s pola rizika dok kapital ne naraste 5 %.
+- Uplata ili isplata: `docker compose run --rm mxbot cashflow -- -500 --note "isplata"`. Ne računa se kao dobit ni gubitak.
+- Pri svakom pokretanju bot provjerava ima li na računu tuđih pozicija i naloga. Ako ih ima, ne trguje i šalje upozorenje.
+- U 00:05 UTC stiže dnevni izvještaj na Telegram (PnL, otvorene pozicije i rizik, fee, funding, usporedba s backtestom).
+
+## 6. Česti problemi
 
 | Poruka | Značenje |
 |---|---|

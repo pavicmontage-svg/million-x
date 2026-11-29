@@ -107,7 +107,7 @@ regime:
 
 # Strategija A - trend-following 4h (spec 8.2). Ostaje isključena dok ne prođe kriterije iz sekcije 10.
 strategy_a:
-  enabled: false
+  enabled: true    # PROŠLA validaciju (docs/reports/strategy_a/REPORT.md) - radi samo na DEMO-u
   symbols:
   - BTCUSDT
   - ETHUSDT

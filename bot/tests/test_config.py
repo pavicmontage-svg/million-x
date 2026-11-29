@@ -12,8 +12,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_settings_yaml_equals_spec_defaults():
     pytest.importorskip("yaml")
-    from_file = load_settings(ROOT / "config" / "settings.yaml")
-    assert json.loads(from_file.json()) == json.loads(Settings().json())
+    from_file = json.loads(load_settings(ROOT / "config" / "settings.yaml").json())
+    defaults = json.loads(Settings().json())
+    # the only intended difference: strategies that passed the validation (spec 10) are enabled
+    assert from_file["strategy_a"].pop("enabled") is True
+    defaults["strategy_a"].pop("enabled")
+    assert from_file["strategy_b"]["enabled"] is False and from_file["strategy_c"]["enabled"] is False
+    assert from_file == defaults
+
+
+def test_packaged_json_equals_settings_yaml():
+    pytest.importorskip("yaml")
+    assert load_settings("packaged").json() == load_settings(ROOT / "config" / "settings.yaml").json()
 
 
 def test_spec_defaults():

@@ -3,7 +3,7 @@
 Novi bot prema [`docs/BOT_SPEC.md`](../docs/BOT_SPEC.md). Stari `backend/` ostaje netaknut.
 Isti Python kod (`src/mxbot`) radi u Dockeru na računalu i u Android aplikaciji (`../android-bot`).
 
-## Stanje (Faza 1 – temelji)
+## Stanje (Faze 1–6)
 
 | Dio | Stanje |
 |---|---|
@@ -14,13 +14,17 @@ Isti Python kod (`src/mxbot`) radi u Dockeru na računalu i u Android aplikaciji
 | Telegram obavijesti | gotovo ([upute](docs/TELEGRAM.md)) |
 | Povijesni podaci s data.binance.vision (parquet; na Androidu .npz) | gotovo |
 | Demo integracijski test + Docker | gotovo ([upute](docs/UPUTE_DOCKER.md)) |
-| Backtest, risk modul, strategije, izvršenje uživo | Faze 2–6 |
+| Backtest engine + risk modul (Faza 2) | gotovo – iste funkcije koristi i live |
+| Strategija A (Faza 3) | **prošla** OOS kriterije (tijesno) → `enabled: true` za demo · [izvještaj](../docs/reports/strategy_a/REPORT.md) |
+| Strategija C1/C2 (Faza 4) | **nije prošla** → isključena · [izvještaj](../docs/reports/strategy_c/REPORT.md) |
+| Strategija B (Faza 5) | [izvještaj](../docs/reports/strategy_b/REPORT.md) |
+| Izvršenje uživo: paper/demo, rekoncilijacija, watchdogovi, kill switch (Faza 6) | gotovo, testirano na lažnoj burzi; paper 1 tjedan + demo ≥ 4 tjedna pokreće vlasnik |
 
 ## Naredbe
 
 ```
 mxbot config-check | download-data | preflight | integration-test | telegram-test
-mxbot backtest | paper | demo | status | kill | restart --reset-peak | cashflow   # kasnije faze
+mxbot backtest | paper | demo | status | kill | restart --reset-peak | cashflow | watchdog
 mxbot live                                                                     # zaključano do Faze 7
 ```
 

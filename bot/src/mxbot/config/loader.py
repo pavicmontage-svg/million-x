@@ -37,10 +37,16 @@ def deep_merge(base: Mapping[str, Any], override: Mapping[str, Any]) -> dict[str
     return out
 
 
+PACKAGED_SETTINGS = Path(__file__).with_name("settings.json")   # = config/settings.yaml (kept equal by a test)
+
+
 def load_settings(path: Optional[str | Path] = None, overrides: Optional[Mapping[str, Any]] = None) -> Settings:
-    """Settings = spec defaults <- settings file <- overrides (e.g. from the Android app)."""
+    """Settings = spec defaults <- settings file <- overrides (e.g. from the Android app).
+    Pass path="packaged" for the settings shipped inside the package (Android has no YAML)."""
     data: dict[str, Any] = {}
     path = path or os.environ.get(DEFAULT_CONFIG_ENV)
+    if path == "packaged":
+        path = PACKAGED_SETTINGS
     if path:
         data = _read_mapping(Path(path))
     if overrides:

@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab(val title: String) { STATUS("Status"), TESTS("Testovi"), DATA("Podaci"), SETTINGS("Postavke") }
+private enum class Tab(val title: String) { STATUS("Status"), BOT("Bot"), TESTS("Testovi"), DATA("Podaci"), SETTINGS("Postavke") }
 
 @Composable
 private fun App() {
@@ -71,6 +71,7 @@ private fun App() {
                             Icon(
                                 when (t) {
                                     Tab.STATUS -> Icons.Filled.Dashboard
+                                    Tab.BOT -> Icons.Filled.PlayCircle
                                     Tab.TESTS -> Icons.Filled.Science
                                     Tab.DATA -> Icons.Filled.Storage
                                     Tab.SETTINGS -> Icons.Filled.Settings
@@ -86,10 +87,11 @@ private fun App() {
         ) {
             Spacer(Modifier.height(12.dp))
             Text("MILLION-X Bot", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text("v0.1.0 · Faza 1 · samo Binance DEMO · live zaključan", color = Muted, fontSize = 13.sp)
+            Text("v0.2.0 · Faza 6 · samo Binance DEMO · live zaključan", color = Muted, fontSize = 13.sp)
             Spacer(Modifier.height(12.dp))
             when (tab) {
                 Tab.STATUS -> StatusScreen()
+                Tab.BOT -> BotScreen()
                 Tab.TESTS -> TestsScreen()
                 Tab.DATA -> DataScreen()
                 Tab.SETTINGS -> SettingsScreen()
@@ -400,4 +402,78 @@ private fun Secret(label: String, name: String, values: MutableMap<String, Strin
         values[name] ?: "", { values[name] = it.trim() }, label = { Text(label) }, singleLine = true,
         visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth()
     )
+}
+
+
+// ---- Bot (24/7) -----------------------------------------------------------------------------
+
+@Composable
+private fun BotScreen() {
+    val ctx = LocalContext.current
+    val running = BotService.running.collectAsStateWithLifecycle().value
+    val last = BotService.lastResult.collectAsStateWithLifecycle().value
+    val ui = jobUi()
+    val store = SecureStore(ctx)
+    var mode by rememberSaveable { mutableStateOf("paper") }
+    var confirmKill by remember { mutableStateOf(false) }
+    LaunchedEffect(running) {
+        while (true) {
+            if (!ui.running) JobService.start(ctx, "status")
+            delay(30_000)
+        }
+    }
+    Card {
+        Text("Trgovački bot", fontWeight = FontWeight.SemiBold)
+        Text("Uključena je samo strategija A (prošla validaciju). B i C nisu prošle i isključene su.",
+            color = Muted, fontSize = 13.sp)
+        Text(if (running != null) "RADI: ${BotService.label(running)}" else "Zaustavljen",
+            color = if (running != null) Green else Muted, fontWeight = FontWeight.Bold)
+        if (running == null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(mode == "paper", { mode = "paper" }); Text("Paper (signali, bez naloga)")
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(mode == "demo", { mode = "demo" }, enabled = store.has(SecureStore.DEMO_KEY))
+                Text("Demo (Binance Demo Trading)")
+            }
+            Button(onClick = { BotService.start(ctx, mode) }, modifier = Modifier.fillMaxWidth()) { Text("Pokreni") }
+        } else {
+            OutlinedButton(onClick = { BotService.stop(ctx) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Zaustavi (pozicije ostaju zaštićene stopovima na burzi)")
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Button(onClick = { confirmKill = true }, colors = ButtonDefaults.buttonColors(containerColor = Red),
+            modifier = Modifier.fillMaxWidth()) { Text("KILL: otkaži sve i zatvori sve pozicije") }
+        last?.let { if (!JSONObject(it).optBoolean("ok", true)) Text("Bot se zaustavio: " + JSONObject(it).optString("error"), color = Red) }
+    }
+    if (confirmKill) {
+        AlertDialog(onDismissRequest = { confirmKill = false }, title = { Text("Kill switch") },
+            text = { Text("Otkazuje sve naloge, zatvara sve pozicije reduceOnly nalozima i zaustavlja bota. Ponovno pokretanje samo uz restart --reset-peak.") },
+            confirmButton = { TextButton(onClick = { confirmKill = false; JobService.start(ctx, "kill") }) { Text("KILL") } },
+            dismissButton = { TextButton(onClick = { confirmKill = false }) { Text("Odustani") } })
+    }
+    ui.results["kill"]?.let { r -> Card { Text("Kill: " + (r.optJSONObject("report")?.toString() ?: r.optString("error")), fontSize = 12.sp) } }
+    ui.results["status"]?.let { r ->
+        for (m in listOf("demo", "paper")) {
+            val o = r.optJSONObject(m) ?: continue
+            val st = o.optJSONObject("status") ?: continue
+            Card {
+                Text(m.uppercase(), fontWeight = FontWeight.SemiBold)
+                Text("Heartbeat prije ${o.optDouble("heartbeat_age_s").toInt()} s · podaci ${if (st.optBoolean("data_ok")) "OK" else "NISU svježi"}",
+                    fontSize = 13.sp)
+                if (!st.isNull("blocked")) Text("Blokirano: ${st.optString("blocked")}", color = Amber, fontSize = 13.sp)
+                val g = st.optJSONObject("governor")
+                if (g != null) Text("Vrh ${"%.2f".format(g.optDouble("peak"))} · dnevni limit ${g.optBoolean("daily_blocked")} · pola rizika ${g.optBoolean("half_risk")} · kill ${g.optBoolean("killed")}", fontSize = 12.sp, color = Muted)
+                val ps = st.optJSONArray("positions") ?: JSONArray()
+                for (i in 0 until ps.length()) {
+                    val p = ps.getJSONObject(i)
+                    Text("${p.optString("strategy")} ${p.optString("symbol")} ${if (p.optInt("side") > 0) "LONG" else "SHORT"} ${p.optDouble("qty")} @ ${p.optDouble("entry_price")} · stop ${p.optDouble("stop")}", fontSize = 13.sp)
+                }
+                if (ps.length() == 0) Text("Nema otvorenih pozicija.", color = Muted, fontSize = 13.sp)
+                Text("Zatvorenih tradeova: ${o.optInt("n_trades")} · PnL ${"%.2f".format(o.optDouble("pnl"))} USDT" +
+                        (if (!o.isNull("avg_r")) " · prosj. R ${"%.2f".format(o.optDouble("avg_r"))}" else ""), fontSize = 13.sp)
+            }
+        }
+    }
 }

@@ -1,17 +1,39 @@
 # Usage (see docs/UPUTE_DOCKER.md):
 #   docker compose build
-#   docker compose run --rm mxbot integration-test            # read-only checks
-#   docker compose run --rm mxbot integration-test --orders   # + order tests on the DEMO account
+#   docker compose run --rm mxbot integration-test            # one-off commands
+#   docker compose up -d bot watchdog                          # bot on Binance DEMO, 24/7
+#   docker compose run --rm mxbot status | kill | cashflow -100 --note "isplata"
+x-common: &common
+  build: .
+  image: mxbot:0.1.0
+  env_file: .env
+  # Linux: run with your own user id so files in ./data belong to you (the scripts set these)
+  user: "${MXBOT_UID:-1000}:${MXBOT_GID:-1000}"
+  volumes:
+    - ./data:/app/data
+    - ./config:/app/config:ro
+
 services:
-  mxbot:
-    build: .
-    image: mxbot:0.1.0
-    env_file: .env
-    # Linux: run with your own user id so files in ./data belong to you (the scripts set these)
-    user: "${MXBOT_UID:-1000}:${MXBOT_GID:-1000}"
-    volumes:
-      - ./data:/app/data
-      - ./config:/app/config:ro
+  mxbot:                      # one-off commands
+    <<: *common
     stdin_open: true
     tty: true
     restart: "no"
+
+  bot:                        # the trading bot (Binance DEMO). Use `command: paper` for the paper week.
+    <<: *common
+    command: ["demo"]
+    restart: unless-stopped
+    profiles: ["bot"]
+
+  paper:
+    <<: *common
+    command: ["paper"]
+    restart: unless-stopped
+    profiles: ["paper"]
+
+  watchdog:                   # external heartbeat check: alerts on Telegram if the bot is silent > 10 min
+    <<: *common
+    command: ["watchdog", "--mode", "demo"]
+    restart: unless-stopped
+    profiles: ["bot"]

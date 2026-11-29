@@ -29,7 +29,7 @@ mxbot = "mxbot.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-mxbot = ["py.typed"]
+mxbot = ["py.typed", "config/settings.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

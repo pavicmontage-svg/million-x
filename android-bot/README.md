@@ -8,16 +8,19 @@ Bot (Python paket `bot/src/mxbot`) radi **na mobitelu**, ugrađen u aplikaciju p
 2. Preuzmi `MillionX-Bot.apk` i otvori ga. Kad Android pita, dopusti instalaciju iz tog izvora.
 3. Pokreni aplikaciju i dopusti obavijesti. Obavijest se prikazuje dok traje neki posao, npr. integracijski test.
 
-## Što aplikacija radi (Faza 1)
+## Što aplikacija radi
 
 | Kartica | Funkcije |
 |---|---|
+| **Bot** | Pokretanje bota 24/7 u načinu **Paper** (signali bez naloga) ili **Demo** (Binance Demo Trading). Prikazuje stanje, pozicije, stopove i limite, a ima i tipke *Zaustavi* i **KILL**. Bot radi u foreground servisu, pa ga ugašen ekran ne prekida. Ako ga Android ugasi, servis se sam ponovno pokrene. |
 | **Status** | *Provjeri okruženje*: ugrađeni Python, biblioteke, potpis i vremenska zona, bez spajanja na Binance. *Provjeri račun*: strane pozicije i nalozi te saldo, samo čitanje. |
 | **Testovi** | Integracijski test na Binance **DEMO** računu, isti kao u Dockeru. Testovi naloga traže potvrdu upisom `DEMO`. Tu su još live log, rezultati po provjerama i *Podijeli izvještaj*. |
 | **Podaci** | Probno preuzimanje povijesnih podataka s data.binance.vision, s provjerom checksuma i rupa. |
 | **Postavke** | Demo API ključ i Telegram (spremaju se šifrirano u Android Keystore). *Pronađi chat ID* i *Probna poruka*. |
 
-Strategije i trgovanje dolaze u kasnijim fazama. Live je zaključan.
+Trguje samo strategija A (prošla validaciju). Live je zaključan do Faze 7.
+
+Za rad 24/7 na mobitelu u postavkama Androida isključi optimizaciju baterije za *MILLION-X Bot* (*Postavke → Aplikacije → MILLION-X Bot → Baterija → Bez ograničenja*). Za dugotrajan demo pouzdanije je računalo s Dockerom.
 
 ## Sigurnost
 

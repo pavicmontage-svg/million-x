@@ -28,7 +28,7 @@ def _settings(home: Path, overrides: dict[str, Any]):
     base = {"general": {"data_dir": d, "db_path": f"{d}/mxbot.sqlite", "log_dir": str(home / "logs"),
                         "report_dir": f"{d}/reports", "lock_path": f"{d}/mxbot.lock"}}
     from .config.loader import deep_merge
-    return load_settings(None, deep_merge(base, overrides or {}))
+    return load_settings("packaged", deep_merge(base, overrides or {}))
 
 
 class _JobLogHandler(logging.Handler):
@@ -181,7 +181,71 @@ async def job_download_sample(settings, secrets, args, cancelled) -> dict[str, A
         await dl.aclose()
 
 
+async def job_status(settings, secrets, args, cancelled) -> dict[str, Any]:
+    from .storage import Store
+    from .storage.db import LiveState
+    from .runtime.clock import now_ms
+    out: dict[str, Any] = {}
+    data = Path(settings.general.data_dir)
+    for mode in ("paper", "demo"):
+        st = data / f"status-{mode}.json"
+        hb = data / f"heartbeat-{mode}"
+        db = settings.general.db_path if mode == "demo" else str(data / "paper.sqlite")
+        trades = LiveState(Store(db)).trades() if Path(db).exists() else []
+        out[mode] = {"status": json.loads(st.read_text()) if st.exists() else None,
+                     "heartbeat_age_s": (now_ms() - int(hb.read_text())) / 1000 if hb.exists() else None,
+                     "trades": trades[-20:], "n_trades": len(trades),
+                     "avg_r": sum(t["r"] for t in trades) / len(trades) if trades else None,
+                     "pnl": sum(t["pnl_net"] for t in trades)}
+    return out
+
+
+async def job_kill(settings, secrets, args, cancelled) -> dict[str, Any]:
+    from .exchange.binance import make_clients
+    from .live.kill import kill_all
+    from .monitoring.notify import make_notifier
+    from .storage import Store
+    Path(settings.general.data_dir).mkdir(parents=True, exist_ok=True)
+    (Path(settings.general.data_dir) / "KILL").write_text("android")
+    if not secrets.has_demo_keys():
+        return {"report": {"clean": True, "note": "paper only (no keys)"}}
+    c = make_clients(settings, secrets)
+    try:
+        await c.futures.sync_time()
+        n = make_notifier(settings.monitoring.telegram_enabled, secrets.telegram_bot_token, secrets.telegram_chat_id)
+        return {"report": await kill_all(c.futures, Store(settings.general.db_path), n, "owner (Android app)")}
+    finally:
+        await c.aclose()
+
+
+def run_bot(mode: str, secrets_json: str, home_dir: str) -> str:
+    """Long-running: the trading bot inside the Android foreground service. Returns when the
+    STOP-<mode> file appears (button 'Zaustavi'), the kill switch fires, or on a fatal error."""
+    home = Path(home_dir)
+    secrets = Secrets.from_mapping(json.loads(secrets_json or "{}"))
+    job_log = _JobLogHandler(home / "logs" / f"bot-{mode}.log")
+    try:
+        settings = _settings(home, {})
+        setup_logging(settings.general.log_dir, secrets=secrets.secret_values(), console=False,
+                      extra_handlers=[job_log])
+        from .live.runtime import BotRuntime
+        (Path(settings.general.data_dir) / f"STOP-{mode}").unlink(missing_ok=True)
+        asyncio.run(BotRuntime(settings, secrets, mode).run())
+        return json.dumps({"ok": True})
+    except Exception as e:
+        log.exception("bot %s stopped with an error", mode)
+        return json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"})
+
+
+def request_stop(mode: str, home_dir: str) -> None:
+    d = Path(home_dir) / "data"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"STOP-{mode}").write_text("stop")
+
+
 JOBS: dict[str, Callable[..., Any]] = {
+    "status": job_status,
+    "kill": job_kill,
     "selftest": job_selftest,
     "config": job_config,
     "preflight": job_preflight,
