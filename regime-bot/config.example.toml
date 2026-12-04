@@ -1,0 +1,91 @@
+# MILLION-X · Regime Bot — postavke
+# Kopiraj ovu datoteku u config.toml i mijenjaj tamo.
+# Pravilo: ništa ne mijenjaj na slijepo — prvo backtest (python run.py backtest), pa demo.
+
+[bot]
+mode = "paper"              # "paper" = simulacija bez ključeva | "demo" = Binance demo račun | "live" = pravi novac
+symbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "HYPEUSDT", "SUIUSDT",
+           "DOGEUSDT", "AVAXUSDT", "LINKUSDT", "ARBUSDT", "WLDUSDT"]
+interval = "1h"             # svijeće za signale: "15m", "30m", "1h", "2h" ili "4h"
+poll_seconds = 15           # koliko često bot provjerava cijene i stopove
+state_dir = "state"         # ovdje se spremaju stanje, dnevnik i tradeovi (posebno za paper/demo/live)
+paper_equity_usd = 1000     # početni kapital u paper modu (samo za prikaz)
+
+[regime]
+# Bazna linija = prosjek dnevnih zatvaranja BTC-a zadnjih N dana.
+baseline_days = 30
+bear_arm_pct = 7.0          # BTC ovoliko % ispod bazne linije → BEAR: shortovi aktivni
+bear_disarm_pct = 3.0       # BEAR se gasi tek kad BTC bude manje od ovoliko % ispod (sprječava skakanje)
+bull_min_pct = 0.0          # BTC iznad bazne linije (+ ovoliko %) → BULL: breakout longovi aktivni
+trade_in_neutral = false    # u međuzoni bot ne otvara ništa; true = dopušta breakout longove
+longs_in_bear = false       # true = i u BEAR režimu dopušta longove (nije preporučeno)
+
+[signals]
+breakout_bars = 48          # proboj = zatvaranje iznad maksimuma / ispod minimuma zadnjih N svijeća
+momentum_bars = 24          # momentum = pomak u zadnjih N svijeća, u "sigmama"
+min_momentum = 0.8          # minimalni |momentum| za ulaz
+ema_bars = 50               # sredina za "stretch"
+max_stretch_atr = 5.0       # ne ulazi ako je cijena već više od 5 ATR-a od EMA (blokira ~najrastegnutiju četvrtinu proboja)
+atr_bars = 14
+min_volume_ratio = 1.0      # 1.0 = isključeno; npr. 1.3 = svijeća mora imati ≥ 1.3× prosječni volumen
+volume_bars = 20
+cooldown_bars = 6           # pauza nakon zatvaranja pozicije na istom coinu
+
+[funding]
+max_long_funding_8h_pct = 0.03   # ne otvaraj long ako longovi plaćaju više od 0.03 % po 8 h
+max_short_funding_8h_pct = 0.03  # ne otvaraj short ako shortovi plaćaju više od 0.03 % po 8 h
+avoid_paying_within_min = 10     # ne ulazi par minuta prije naplate fundinga koji bi platio
+
+[risk]
+max_positions = 4           # broj slotova
+max_notional_usd = 15.0     # najviše 15 USDT nominala po tradeu
+risk_per_trade_usd = 0.5    # koliko smiješ izgubiti ako stop pogodi (ograničeno s max_notional_usd)
+leverage = 3
+margin_type = "ISOLATED"    # svaka pozicija ima svoju marginu
+stop_atr_mult = 2.0         # početni stop = 2 × ATR od ulaza
+min_stop_pct = 0.8          # stop nikad bliže od 0.8 % (preuski stopovi = smrt od naknada i šuma)
+max_stop_pct = 6.0
+max_hold_hours = 72         # zatvori poziciju nakon ovoliko sati
+max_daily_loss_usd = 3.0    # nakon ovoliko dnevnog gubitka nema novih ulaza do sutra (UTC)
+exit_on_regime_flip = true  # zatvori long kad dođe BEAR, short kad dođe BULL
+
+[defense]
+breakeven_at_r = 1.0        # na +1R stop ide na ulaz (+ naknade)
+trail_activate_r = 1.5      # od +1.5R uključuje se ATR trailing
+trail_atr_mult = 3.0        # "Gentle": stop 3 ATR iza vrha
+tight_trail_atr_mult = 1.5  # "Tight": stop 1.5 ATR iza vrha
+lock_mode = "custom"        # "gentle" | "tight" | "halfway" | "custom"
+lock_pct = 65               # "custom": čuvaj 25–90 % najvećeg dobitka (zadano 65 %)
+lock_activate_r = 1.0       # lock se uključuje tek od +1R
+min_stop_move_pct = 0.10    # stop na burzi pomiči tek kad se pomakne barem 0.1 %
+min_stop_update_seconds = 30
+
+[execution]
+entry_style = "maker_then_taker"  # "maker_only" | "maker_then_taker" | "taker"
+maker_wait_seconds = 20     # koliko čeka da se post-only nalog ispuni
+maker_attempts = 3          # koliko puta pomakne post-only nalog na novu najbolju cijenu
+max_chase_atr = 0.3         # ne ulazi ako je cijena pobjegla više od 0.3 ATR od signala
+maker_fee_pct = 0.02
+taker_fee_pct = 0.05
+working_type = "MARK_PRICE" # stop okida po mark cijeni (manje lažnih okidanja na "wickovima")
+paper_stop_slippage_pct = 0.05
+
+[live]
+canary_trades = 5           # prvih 5 live tradeova ide s minimalnom veličinom
+canary_notional_usd = 6.0
+
+[dashboard]
+enabled = true
+host = "127.0.0.1"          # "0.0.0.0" = vidljivo i s mobitela na istoj Wi-Fi mreži (link s tokenom)
+port = 8787
+
+[telegram]
+enabled = false             # token i chat id idu u varijable okoline (vidi README)
+notify_stop_moves = false
+
+[backtest]
+months = 12
+initial_equity_usd = 1000
+phases = 3
+slippage_pct = 0.05
+min_notional_usd = 5.0

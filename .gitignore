@@ -10,3 +10,12 @@ android/local.properties
 android/app/google-services.json
 *.jks
 .idea/
+regime-bot/android/.gradle/
+regime-bot/android/build/
+regime-bot/android/app/build/
+regime-bot/android/app/src/main/python/
+regime-bot/android/local.properties
+regime-bot/state/
+regime-bot/data/
+regime-bot/backtest_out/
+regime-bot/config.toml
