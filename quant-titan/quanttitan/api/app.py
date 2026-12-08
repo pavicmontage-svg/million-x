@@ -505,6 +505,11 @@ def create_app(trader: Trader, auth: Auth, *, autostart: bool = True, history_di
         out["venue"] = trader.venue
         return ok(out)
 
+    def enable_ai_if_off(request, why: str) -> None:
+        """Adding a model or key means the user wants the assistant: switch provider off → auto."""
+        if trader.cfg.ai.provider == "off":
+            trader.update_config({"ai": {"provider": "auto"}}, getattr(request.state, "user", "system"), f"{why}: AI uključen (auto)")
+
     @handler
     async def keys_set(request):
         d = await body(request)
@@ -512,10 +517,17 @@ def create_app(trader: Trader, auth: Auth, *, autostart: bool = True, history_di
         if env == "telegram":
             trader.secrets.set("telegram_bot_token", str(d["token"]).strip())
         elif env == "gemini":
-            k = str(d.get("key", "")).strip()
-            if not (20 <= len(k) <= 200) or not all(ch.isalnum() or ch in "-_" for ch in k):
-                raise ValueError("Gemini API key format invalid")
+            # tolerate what copy/paste on a phone adds: surrounding spaces, quotes, a "key=" prefix
+            k = str(d.get("key", "")).strip().strip("\"'").strip()
+            if k.lower().startswith(("key=", "api_key=", "gemini_api_key=")):
+                k = k.split("=", 1)[1].strip()
+            bad = sorted({ch for ch in k if ch.isspace() or not ch.isprintable() or ch in "\"'<>`\\"})
+            if not (10 <= len(k) <= 512):
+                raise ValueError(f"Gemini ključ ima {len(k)} znakova — provjeri da je kopiran cijeli ključ (aistudio.google.com → Get API key)")
+            if bad:
+                raise ValueError("Gemini ključ sadrži razmak ili nedopušteni znak — kopiraj ga ponovno, bez razmaka i navodnika")
             trader.secrets.set("gemini_api_key", k)
+            enable_ai_if_off(request, "Gemini ključ spremljen")
         elif env in ("testnet", "live"):
             k, s = str(d.get("key", "")).strip(), str(d.get("secret", "")).strip()
             if not (20 <= len(k) <= 128 and 20 <= len(s) <= 128) or not k.isalnum() or not s.isalnum():
@@ -525,7 +537,7 @@ def create_app(trader: Trader, auth: Auth, *, autostart: bool = True, history_di
         else:
             raise ValueError("env must be testnet, live, telegram or gemini")
         audit(request, "secret_set", {"env": env})
-        return ok()
+        return ok({"ok": True, "ai_provider": trader.cfg.ai.provider})
 
     @handler
     async def keys_delete(request):
@@ -656,6 +668,7 @@ def create_app(trader: Trader, auth: Auth, *, autostart: bool = True, history_di
         try:
             if action == "load":
                 await loc.load()
+                enable_ai_if_off(request, "Gemma model učitan")
             elif action == "unload":
                 await loc.unload()
             elif action == "delete":

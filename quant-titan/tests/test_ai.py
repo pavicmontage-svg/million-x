@@ -240,8 +240,29 @@ def test_ai_api_endpoints(tmp_path):
         assert c.post("/api/keys", headers=H, json={"env": "gemini", "key": KEY}).status_code == 200
         assert KEY not in c.get("/api/keys", headers=H).text
         assert c.get("/api/keys", headers=H).json()["gemini"]["set"]
-        assert c.post("/api/keys", headers=H, json={"env": "gemini", "key": "bad key!"}).status_code == 400
+        for bad in ("bad key with spaces x", "short"):
+            assert c.post("/api/keys", headers=H, json={"env": "gemini", "key": bad}).status_code == 400
+        # formats Google uses / phone copy-paste artefacts are accepted
+        for good in ("AQ.Ab8RN6Jq-x_ZyLmNoPqRsTuVwXyZ012345", '  "AIzaSyD-abcdefghijklmnopqrstuvwxyz0123"  ', "key=AIzaSyD-abcdefghijklmnopqrstuvwxyz0123"):
+            assert c.post("/api/keys", headers=H, json={"env": "gemini", "key": good}).status_code == 200
+        assert tr.secrets.get("gemini_api_key") == "AIzaSyD-abcdefghijklmnopqrstuvwxyz0123"
         assert c.post("/api/ai/local/delete", headers=H, json={}).status_code == 400  # needs confirmation
         assert c.post("/api/ai/local/delete", headers=H, json={"confirm": True}).json()["model_present"] is False
         assert c.get("/api/ai/status", headers=H).json()["active"] is None
         assert c.post("/api/ai/chat", json={"message": "x"}).status_code == 401
+
+
+def test_saving_key_or_loading_model_switches_ai_on(tmp_path):
+    from quanttitan.api.app import create_app
+    tr = make_trader(tmp_path, FakeBridge())
+    tr.update_config({"ai": {"provider": "off"}}, "test")
+    app = create_app(tr, Auth(tr.db, TOKEN), autostart=False, history_dir=str(tmp_path / "h"))
+    H = {"Authorization": f"Bearer {TOKEN}"}
+    with TestClient(app) as c:
+        assert c.get("/api/ai/status", headers=H).json()["active"] is None
+        assert c.post("/api/ai/local/load", headers=H, json={}).status_code == 200
+        st = c.get("/api/ai/status", headers=H).json()
+        assert st["provider"] == "auto" and st["active"] == "gemma_local"
+        tr.update_config({"ai": {"provider": "gemini"}}, "test")  # an explicit choice is never overridden
+        r = c.post("/api/keys", headers=H, json={"env": "gemini", "key": KEY})
+        assert r.json()["ai_provider"] == "gemini"

@@ -536,7 +536,12 @@ document.addEventListener("submit", async (e) => {
   if (!f) return;
   e.preventDefault();
   const body = { env: f.dataset.env, ...Object.fromEntries(new FormData(f).entries()) };
-  try { await post("/api/keys", body); toast("Stored encrypted."); route(); } catch (err) { toast(err.message, "critical"); }
+  try {
+    const r = await post("/api/keys", body);
+    S.cfg = null;
+    toast(body.env === "gemini" ? `Gemini ključ spremljen (šifrirano).${r.ai_provider === "auto" ? " AI je uključen." : ""}` : "Stored encrypted.");
+    route();
+  } catch (err) { toast(err.message, "critical", 9000); }
 });
 
 PAGES.alerts = async () => {
@@ -764,7 +769,7 @@ PAGES.ai = async () => {
   const st = await api("/api/ai/status");
   const cfg = await getCfg();
   return `<h1>AI asistent ${st.active ? `<span class="pill ok">${esc(PROV[st.active] || st.active)}</span>` : '<span class="pill bad">nije aktivan</span>'}</h1>
-  ${st.active ? "" : `<div class="banner amber">${esc(st.reason || "")}</div>`}
+  ${st.active ? "" : `<div class="banner amber">${esc(st.reason || "")}${st.provider === "off" && (st.gemini.key_set || (st.local && st.local.model_present)) ? ' <button class="btn small primary" data-act="ai-enable">Uključi AI</button>' : ""}</div>`}
   <div class="card"><div id="chatLog" class="chatlog">${chatHtml()}</div>
     <div class="chips">${QUICK.map((q) => `<button class="chipq" data-act="ask" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>
     <form id="chatForm" class="chatform"><input id="chatIn" placeholder="Pitaj bota…" autocomplete="off" maxlength="2000"><button class="btn primary" type="submit">Pošalji</button></form>
@@ -837,6 +842,7 @@ const ACT = {
   },
   ovl(el) { const ov = overlays(); ov[el.dataset.k] = !ov[el.dataset.k]; store.set("qt_ovl", JSON.stringify(ov), true); el.classList.toggle("on", ov[el.dataset.k]); drawChart(false); },
   ask(el) { askAI(el.dataset.q); },
+  async "ai-enable"() { await api("/api/config", { method: "PATCH", body: { patch: { ai: { provider: "auto" } }, note: "AI uključen" } }); S.cfg = null; toast("AI uključen (auto: Gemma na mobitelu, inače Gemini)."); route(); },
   "chat-clear"() { chatSave([]); route(); },
   explain(el) { explainAI(el.dataset.kind, el.dataset.id || "", el.dataset.title || "Objašnjenje"); },
   async "ai-local"(el) {
@@ -845,7 +851,9 @@ const ACT = {
     if (a === "load") toast("Učitavam model u memoriju… (do minute)");
     const st = await post(`/api/ai/local/${a}`, a === "delete" ? { confirm: true } : {});
     const el2 = $("#localCard"); if (el2) el2.innerHTML = localCard(st);
-    toast(a === "load" ? `Model spreman (${st.backend}).` : a === "unload" ? "Memorija oslobođena." : "Model obrisan.");
+    S.cfg = null;
+    toast(a === "load" ? `Model spreman (${st.backend}). AI je uključen.` : a === "unload" ? "Memorija oslobođena." : "Model obrisan.");
+    if (a === "load") route();
   },
   async "ai-models"() {
     const r = await api("/api/ai/models");
