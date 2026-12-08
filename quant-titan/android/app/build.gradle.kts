@@ -1,17 +1,16 @@
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    id("com.android.application")  // AGP 9 compiles Kotlin itself (built-in Kotlin)
     id("com.chaquo.python")
 }
 
 // The Python package (engines, risk, execution, API, dashboard) is copied from ../../quanttitan
 // at configuration time, so the APK always embeds exactly the code that the test suite checked.
+val pySrc = file("../../quanttitan")
 val pyStage = layout.buildDirectory.dir("qtpython").get().asFile
-project.delete(pyStage)
-project.copy {
-    from("../../quanttitan") { exclude("**/__pycache__/**", "**/*.pyc") }
-    into(File(pyStage, "quanttitan"))
-}
+pyStage.deleteRecursively()
+pySrc.walkTopDown()
+    .filter { it.isFile && "__pycache__" !in it.path && !it.name.endsWith(".pyc") }
+    .forEach { f -> f.copyTo(File(pyStage, "quanttitan/" + f.relativeTo(pySrc).invariantSeparatorsPath), overwrite = true) }
 
 android {
     namespace = "ai.quanttitan.app"
@@ -56,7 +55,7 @@ android {
     }
 
     packaging {
-        jniLibs { pickFirsts += listOf("**/libc++_shared.so") }
+        jniLibs { pickFirsts += listOf("**/libc++_shared.so", "**/liblitertlm_jni.so") }
     }
     lint {
         abortOnError = false
