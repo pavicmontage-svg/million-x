@@ -334,6 +334,23 @@ class SystemConfig(_M):
     replay_speed: float = Field(0.0, ge=0, le=1e6, description="seconds of sleep per replayed bar; 0 = as fast as possible")
 
 
+class AIConfig(_M):
+    """Language-model assistant. Advisory only: it explains, summarises and answers questions. In
+    ``veto_only`` review mode it may additionally *block* a trade the Risk Manager already approved; it can
+    never open a trade, loosen a limit or change settings."""
+
+    provider: Literal["off", "auto", "gemini", "gemma_local"] = "off"
+    gemini_model: str = Field("auto", regex=r"^(auto|[A-Za-z0-9._-]{1,80})$")
+    temperature: float = Field(0.3, ge=0, le=2)
+    max_output_tokens: int = Field(1024, ge=64, le=8192)
+    timeout_s: float = Field(90.0, ge=5, le=600)
+    local_backend: Literal["cpu", "gpu"] = "cpu"
+    local_idle_unload_min: int = Field(10, ge=0, le=1440, description="free the on-device model after this idle time (0 = never)")
+    review_mode: Literal["off", "advisory", "veto_only"] = "off"
+    review_timeout_s: float = Field(30.0, ge=3, le=300)
+    max_calls_per_minute: int = Field(20, ge=1, le=600)
+
+
 class AppConfig(_M):
     system: SystemConfig = Field(default_factory=SystemConfig)
     risk: RiskConfig = Field(default_factory=RiskConfig)
@@ -343,6 +360,7 @@ class AppConfig(_M):
     execution: ExecutionConfig = Field(default_factory=ExecutionConfig)
     universe: UniverseConfig = Field(default_factory=UniverseConfig)
     notifications: NotificationConfig = Field(default_factory=NotificationConfig)
+    ai: AIConfig = Field(default_factory=AIConfig)
 
 
 # Statistics windows that express wall-clock time (a VWAP day, a 7-day volatility history, a 2-hour

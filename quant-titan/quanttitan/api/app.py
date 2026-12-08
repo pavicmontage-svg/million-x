@@ -500,6 +500,7 @@ def create_app(trader: Trader, auth: Auth, *, autostart: bool = True, history_di
         for env in ("testnet", "live"):
             out[env] = {"key": trader.secrets.preview(f"binance_{env}_key"), "secret_set": trader.secrets.get(f"binance_{env}_secret") is not None}
         out["telegram"] = trader.secrets.preview("telegram_bot_token")
+        out["gemini"] = trader.secrets.preview("gemini_api_key")
         out["live_allowed_by_deployment"] = os.environ.get("QT_ALLOW_LIVE") == "1"
         out["venue"] = trader.venue
         return ok(out)
@@ -510,6 +511,11 @@ def create_app(trader: Trader, auth: Auth, *, autostart: bool = True, history_di
         env = str(d.get("env", "")).lower()
         if env == "telegram":
             trader.secrets.set("telegram_bot_token", str(d["token"]).strip())
+        elif env == "gemini":
+            k = str(d.get("key", "")).strip()
+            if not (20 <= len(k) <= 200) or not all(ch.isalnum() or ch in "-_" for ch in k):
+                raise ValueError("Gemini API key format invalid")
+            trader.secrets.set("gemini_api_key", k)
         elif env in ("testnet", "live"):
             k, s = str(d.get("key", "")).strip(), str(d.get("secret", "")).strip()
             if not (20 <= len(k) <= 128 and 20 <= len(s) <= 128) or not k.isalnum() or not s.isalnum():
@@ -517,14 +523,15 @@ def create_app(trader: Trader, auth: Auth, *, autostart: bool = True, history_di
             trader.secrets.set(f"binance_{env}_key", k)
             trader.secrets.set(f"binance_{env}_secret", s)
         else:
-            raise ValueError("env must be testnet, live or telegram")
+            raise ValueError("env must be testnet, live, telegram or gemini")
         audit(request, "secret_set", {"env": env})
         return ok()
 
     @handler
     async def keys_delete(request):
         env = request.path_params["env"]
-        for n in (f"binance_{env}_key", f"binance_{env}_secret") if env != "telegram" else ("telegram_bot_token",):
+        names = {"telegram": ("telegram_bot_token",), "gemini": ("gemini_api_key",)}.get(env, (f"binance_{env}_key", f"binance_{env}_secret"))
+        for n in names:
             trader.secrets.delete(n)
         audit(request, "secret_delete", {"env": env})
         return ok()
@@ -579,6 +586,89 @@ def create_app(trader: Trader, auth: Auth, *, autostart: bool = True, history_di
         await trader.restart_venue()
         trader._alert("system", "critical", f"LIVE trading enabled ({mode}) by {request.state.user}")
         return ok()
+
+    # ------------------------------------------------------------------ AI assistant
+    from ..ai.llm import LLMError
+    ai_limiter = RateLimiter(30, 60)
+
+    def ai_guard(request):
+        if ai_limiter.hit(request.client.host if request.client else "?"):
+            raise PermissionError("previše AI zahtjeva, pričekaj minutu")
+
+    def ai_out(res):
+        return ok({"text": res.text, "provider": res.provider, "model": res.model, "latency_s": round(res.latency_s, 1)})
+
+    @handler
+    async def ai_status(request):
+        return ok(trader.ai_hub.status())
+
+    @handler
+    async def ai_models(request):
+        try:
+            return ok({"models": await trader.ai_hub.gemini.list_models(force=request.query_params.get("refresh") == "1")})
+        except LLMError as e:
+            raise ValueError(str(e))
+
+    @handler
+    async def ai_chat(request):
+        ai_guard(request)
+        d = await body(request)
+        hist = d.get("history") if isinstance(d.get("history"), list) else []
+        try:
+            return ai_out(await trader.assistant.chat(str(d.get("message", "")), hist))
+        except LLMError as e:
+            raise ValueError(str(e))
+
+    @handler
+    async def ai_explain(request):
+        ai_guard(request)
+        d = await body(request)
+        kind, oid = str(d.get("kind", "")), str(d.get("id", ""))
+        try:
+            if kind == "decision":
+                row = next((x for x in db.decisions(1000) if x["id"] == oid), None)
+                if row is None:
+                    raise KeyError("odluka nije pronađena")
+                return ai_out(await trader.assistant.explain_decision(row))
+            if kind == "trade":
+                row = next((x for x in db.trades(2000) if x["id"] == oid), None)
+                if row is None:
+                    raise KeyError("trade nije pronađen")
+                return ai_out(await trader.assistant.explain_trade(row))
+            if kind == "research":
+                job = jobs.get(oid) or next((r for r in db.experiments(200) if r["id"] == oid), None)
+                if job is None:
+                    raise KeyError("test nije pronađen")
+                return ai_out(await trader.assistant.explain_research(job))
+            if kind == "day":
+                return ai_out(await trader.assistant.daily_summary())
+        except LLMError as e:
+            raise ValueError(str(e))
+        raise ValueError("kind must be decision, trade, research or day")
+
+    @handler
+    async def ai_local(request):
+        action = request.path_params["action"]
+        loc = trader.ai_hub.local
+        if not loc.platform_supported:
+            raise ValueError("lokalni model radi samo u Android aplikaciji")
+        trader.ai_hub._sync_cfg()
+        try:
+            if action == "load":
+                await loc.load()
+            elif action == "unload":
+                await loc.unload()
+            elif action == "delete":
+                d = await body(request)
+                if d.get("confirm") is not True:
+                    raise ValueError("confirmation required")
+                await loc.delete_model()
+            else:
+                raise KeyError("unknown action")
+        except LLMError as e:
+            raise ValueError(str(e))
+        audit(request, f"ai_local_{action}")
+        return ok(loc.status())
 
     # ------------------------------------------------------------------ alerts / logs
     @handler
@@ -668,6 +758,8 @@ def create_app(trader: Trader, auth: Auth, *, autostart: bool = True, history_di
         R("/api/research/jobs/{jid}", research_job),
         R("/api/keys", keys), R("/api/keys", keys_set, methods=["POST"]), R("/api/keys/test", keys_test, methods=["POST"]),
         R("/api/keys/{env}", keys_delete, methods=["DELETE"]), R("/api/live/enable", live_enable, methods=["POST"]),
+        R("/api/ai/status", ai_status), R("/api/ai/models", ai_models), R("/api/ai/chat", ai_chat, methods=["POST"]),
+        R("/api/ai/explain", ai_explain, methods=["POST"]), R("/api/ai/local/{action}", ai_local, methods=["POST"]),
         R("/api/alerts", alerts), R("/api/alerts/read", alerts_read, methods=["POST"]), R("/api/logs", logs),
         WebSocketRoute("/ws", ws_endpoint),
     ]

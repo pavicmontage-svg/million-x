@@ -105,6 +105,7 @@ const ENUMS = {
   orderflow_confirmation: ["off", "optional", "required"], breaker_reset: ["auto_next_period", "manual"], session_anchor: ["utc_day", "rolling"],
   entry_mode: ["breakout_close", "retest"], stop_mode: ["box_mid", "box_opposite"], role: ["confirmation", "standalone"],
   timeframe: ["5m", "15m", "1h"], mode: ["dynamic", "fixed"], min_severity: ["info", "warning", "critical"],
+  provider: ["off", "auto", "gemini", "gemma_local"], local_backend: ["cpu", "gpu"], review_mode: ["off", "advisory", "veto_only"],
 };
 const label = (k) => k.replace(/_/g, " ").replace(/\bpct\b/, "%").replace(/\br\b/, "R");
 function configForm(section, obj, { skip = [] } = {}) {
@@ -153,7 +154,7 @@ async function getCfg() { if (!S.cfg) S.cfg = (await api("/api/config")).config;
 // ---------------------------------------------------------------- pages
 const ROUTES = [
   ["sec", "Trading"], ["overview", "Overview", "◉"], ["chart", "Chart", "📈"], ["markets", "Live Markets", "≋"], ["trades", "Active Trades", "⇅"],
-  ["history", "Trade History", "☰"], ["sec", "Intelligence"], ["strategies", "Strategies", "⚙"], ["team", "AI Team", "◎"],
+  ["history", "Trade History", "☰"], ["sec", "Intelligence"], ["ai", "AI asistent", "✦"], ["strategies", "Strategies", "⚙"], ["team", "AI Team", "◎"],
   ["regime", "Market Regime", "◈"], ["sec", "Risk & Research"], ["risk", "Risk Management", "⛨"], ["backtest", "Backtesting", "⏱"],
   ["paper", "Paper Trading", "▤"], ["performance", "Performance", "↗"], ["sec", "System"], ["settings", "Settings", "⚒"],
   ["api", "API Connection", "⚿"], ["alerts", "Alerts", "!"], ["logs", "System Logs", "≡"],
@@ -189,7 +190,7 @@ PAGES.overview = async () => {
   const recent = await api("/api/decisions?limit=8&actionable=1").catch(() => []);
   const regimes = Object.entries(st.regimes || {});
   return `${bannerFor(st)}<h1>Overview <span class="badge">${esc(st.mode)}</span><span class="badge ${st.venue === "LIVE" ? "live" : ""}">${esc(st.venue)}</span>
-    <span class="spacer"></span><button class="btn small" data-act="${st.paused ? "resume" : "pause"}">${st.paused ? "▶ Resume" : "❚❚ Pause"}</button></h1>
+    <span class="spacer"></span><button class="btn small" data-act="explain" data-kind="day" data-title="Sažetak dana">🤖 Sažetak dana</button><button class="btn small" data-act="${st.paused ? "resume" : "pause"}">${st.paused ? "▶ Resume" : "❚❚ Pause"}</button></h1>
   <div class="grid kpis">
     ${kpi("Equity", fmt(p.equity), "USDT")}${kpi("Balance", fmt(p.balance))}${kpi("Unrealized PnL", sgn(pn.unrealized))}
     ${kpi("Realized PnL", sgn(pn.realized_total))}${kpi("Daily PnL", sgn(pn.daily))}${kpi("Weekly PnL", sgn(pn.weekly))}
@@ -209,7 +210,7 @@ PAGES.overview = async () => {
   <div class="grid cols2">
     <div class="card"><h2>Active strategies</h2>${st.active_engines.map((e) => `<a class="pill" style="margin:2px" href="#/engine/${e}">${esc(e)}</a>`).join("")}
       <div class="muted" style="margin-top:8px">Data: ${esc(st.feed.mode || "—")} (${esc(st.feed.status)}) · errors ${st.feed.errors}</div></div>
-    <div class="card"><h2>Latest decisions</h2>${recent.length ? recent.slice(0, 4).map((d) => `<details><summary>${time(d.ts)} · ${esc(d.symbol)} · <b>${esc(d.outcome)}</b> ${d.engine ? "· " + esc(d.engine) : ""}</summary><pre class="explain">${esc(d.explanation)}</pre></details>`).join("") : empty("No actionable decisions yet — the bot waits for a statistical edge.")}</div>
+    <div class="card"><h2>Latest decisions</h2>${recent.length ? recent.slice(0, 4).map((d) => `<details><summary>${time(d.ts)} · ${esc(d.symbol)} · <b>${esc(d.outcome)}</b> ${d.engine ? "· " + esc(d.engine) : ""}</summary><pre class="explain">${esc(d.explanation)}</pre><button class="btn small" data-act="explain" data-kind="decision" data-id="${esc(d.id)}" data-title="Objašnjenje odluke">🤖 Objasni</button></details>`).join("") : empty("No actionable decisions yet — the bot waits for a statistical edge.")}</div>
   </div>`;
 };
 PAGES.overview.after = async () => {
@@ -432,7 +433,7 @@ PAGES.result = async (id) => {
   const j = await api(`/api/research/jobs/${encodeURIComponent(id)}`);
   const r = j.result || {};
   const kind = j.kind;
-  const head = `<h1><a href="#/backtest">←</a> ${esc(EXP_NAME[kind] || kind)}</h1><p class="muted">Simulacija na povijesnim podacima s naknadama, slippageom i fundingom. Prošli rezultati ne jamče buduće.</p>`;
+  const head = `<h1><a href="#/backtest">←</a> ${esc(EXP_NAME[kind] || kind)}<span class="spacer"></span>${j.status === "done" ? `<button class="btn small" data-act="explain" data-kind="research" data-id="${esc(id)}" data-title="Objašnjenje rezultata">🤖 Objasni</button>` : ""}</h1><p class="muted">Simulacija na povijesnim podacima s naknadama, slippageom i fundingom. Prošli rezultati ne jamče buduće.</p>`;
   if (j.status === "failed" || r.error) return head + `<div class="card"><b>Eksperiment nije uspio:</b> ${esc(r.error || j.error)}</div>`;
   if (kind === "backtest" && r.metrics) {
     const m = r.metrics;
@@ -707,9 +708,11 @@ function chartInfo(d) {
         <div class="lv"><span class="tag entry">ULAZ</span><span class="num">${px(p.entry_price)}</span><span class="muted">${time(p.opened_ts)}</span></div>
         <div class="lv"><span class="tag sl">SL</span><span class="num">${px(p.stop)}</span><span class="muted">${fmt(pct(p.stop, last), 2)}% od cijene${p.stop !== p.initial_stop ? ` · pomaknut (početni ${px(p.initial_stop)})` : ""}</span></div>
       </div>
+      <button class="btn small" style="margin-top:8px" data-act="explain" data-kind="decision" data-id="${esc(p.decision_id)}" data-title="Zašto je bot ušao u ovaj trade">🤖 Zašto je bot ušao?</button>
       ${next ? `<div class="muted" style="margin-top:8px">Put od stop-lossa do sljedećeg cilja (TP${p.tp_hits + 1})</div><div class="bar"><i style="width:${(prog * 100).toFixed(0)}%"></i></div>` : ""}
     </div>`;
   }
+  if (S.chartTrade && d.trades.some((t) => t.id === S.chartTrade)) h += `<div class="card"><h2>Odabrani trade</h2><button class="btn small" data-act="explain" data-kind="trade" data-id="${esc(S.chartTrade)}" data-title="Objašnjenje tradea">🤖 Objasni ovaj trade</button></div>`;
   const reg = d.regime;
   const sig = Object.entries(d.signals || {});
   h += `<div class="card"><h2>Što engineovi vide na ${esc(d.symbol)}</h2>
@@ -723,6 +726,81 @@ function chartInfo(d) {
     <span><i style="background:var(--green)"></i>ciljevi TP1, TP2…</span><span><i style="background:var(--red)"></i>stop-loss</span><span>▲▼ ulaz · ● izlaz (zeleno dobit, crveno gubitak) · ■ signal bez ulaza</span>
   </div><p class="muted" style="margin-top:8px">Graf: TradingView Lightweight Charts™ (Apache 2.0).</p></div>`;
   return h;
+}
+
+// ---------------------------------------------------------------- AI assistant
+const QUICK = ["Što bot sada radi?", "Zašto nema tradeova?", "Kako stoji rizik?", "Sažmi današnji dan", "Koji engine radi najbolje?"];
+const PROV = { gemini: "Gemini (Google)", gemma_local: "Gemma na mobitelu" };
+const LSTATE = { no_model: "model nije uvezen", copying: "kopiram model…", idle: "spreman (nije u memoriji)", loading: "učitavam u memoriju…",
+  ready: "učitan i spreman", generating: "piše odgovor…", error: "greška", unsupported: "nije dostupno", uninitialized: "pokreće se" };
+function chatLoad() { try { return JSON.parse(sessionStorage.getItem("qt_chat") || "[]"); } catch { return []; } }
+function chatSave(c) { try { sessionStorage.setItem("qt_chat", JSON.stringify(c.slice(-30))); } catch {} }
+function mdLite(t) { return esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>"); }
+function chatHtml() {
+  const c = chatLoad();
+  if (!c.length) return '<div class="muted">Pitaj bilo što o tome što bot radi, zašto je donio neku odluku ili kako stoje rezultati. Odgovori se temelje samo na stvarnom stanju bota.</div>';
+  return c.map((m) => `<div class="msg ${m.role}"><div class="bubble">${mdLite(m.text)}</div>${m.meta ? `<div class="meta">${esc(m.meta)}</div>` : ""}</div>`).join("");
+}
+function localCard(l) {
+  if (!l.supported) return '<p class="muted">Lokalni model radi samo u Android aplikaciji Quant Titan.</p>';
+  const pct = Math.round((l.progress || 0) * 100);
+  let h = `<p><span class="pill ${l.state === "ready" ? "ok" : l.state === "error" ? "bad" : ""}">${esc(LSTATE[l.state] || l.state)}</span>${l.model_present ? ` <b>${esc(l.model_name)}</b> · ${l.size_mb} MB` : ""}${l.backend ? ` · ${esc(l.backend)}` : ""}</p>`;
+  if (l.state === "copying") h += `<div class="bar"><i style="width:${pct}%"></i></div><p class="muted">${pct}% — ne zatvaraj aplikaciju dok kopiranje ne završi.</p>`;
+  if (l.error) h += `<div class="banner red" style="font-weight:500">${esc(l.error)}</div>`;
+  if (!l.model_present && l.state !== "copying") h += `<p>Odaberi svoju Gemma <b>.litertlm</b> datoteku (npr. Gemma 4 E2B). Aplikacija je kopira u svoju privatnu memoriju i radi bez interneta. Slobodno: ${l.free_storage_mb} MB.</p><a class="btn primary" href="qtapp://pick-model">Odaberi .litertlm datoteku</a>`;
+  if (l.model_present) h += `<div class="row" style="margin-top:8px">${l.loaded ? '<button class="btn small" data-act="ai-local" data-a="unload">Oslobodi memoriju</button>' : '<button class="btn small primary" data-act="ai-local" data-a="load">Učitaj u memoriju</button>'}
+      <a class="btn small" href="qtapp://pick-model">Zamijeni model</a><button class="btn small danger" data-act="ai-local" data-a="delete">Obriši model</button></div>
+      <p class="muted">Prvo učitavanje traje do minute. Model se sam oslobađa iz memorije nakon ${l.idle_unload_min || "—"} min mirovanja.</p>`;
+  return h;
+}
+function geminiCard(g, ai) {
+  return `<p><span class="pill ${g.key_set ? "ok" : ""}">${g.key_set ? "ključ spremljen (šifrirano)" : "nema ključa"}</span> model: <b>${esc(ai.gemini_model)}</b></p>
+  <form class="keyform" data-env="gemini"><div class="field"><label>Gemini API ključ (aistudio.google.com)</label><input name="key" type="password" autocomplete="off" spellcheck="false"></div>
+  <div class="row" style="margin-top:8px"><button class="btn small" type="button" data-act="ai-models">Popis modela</button>${g.key_set ? '<button class="btn small" type="button" data-act="key-del" data-env="gemini">Obriši ključ</button>' : ""}<span class="spacer"></span><button class="btn small primary" type="submit">Spremi ključ</button></div></form>
+  <div id="gemModels"></div>
+  <p class="muted">Kad koristiš Gemini, sažetak stanja bota (bez API ključeva) šalje se Googleu. Gemma na mobitelu ništa ne šalje van.</p>`;
+}
+PAGES.ai = async () => {
+  const st = await api("/api/ai/status");
+  const cfg = await getCfg();
+  return `<h1>AI asistent ${st.active ? `<span class="pill ok">${esc(PROV[st.active] || st.active)}</span>` : '<span class="pill bad">nije aktivan</span>'}</h1>
+  ${st.active ? "" : `<div class="banner amber">${esc(st.reason || "")}</div>`}
+  <div class="card"><div id="chatLog" class="chatlog">${chatHtml()}</div>
+    <div class="chips">${QUICK.map((q) => `<button class="chipq" data-act="ask" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>
+    <form id="chatForm" class="chatform"><input id="chatIn" placeholder="Pitaj bota…" autocomplete="off" maxlength="2000"><button class="btn primary" type="submit">Pošalji</button></form>
+    <div class="row"><p class="muted" style="flex:1;margin:6px 0 0">AI samo objašnjava i analizira. Ne može otvarati tradeove ni mijenjati postavke.</p><button class="btn small" data-act="chat-clear">Očisti razgovor</button></div></div>
+  <div class="grid cols2"><div class="card"><h2>Gemma na mobitelu (privatno)</h2><div id="localCard">${localCard(st.local)}</div></div>
+    <div class="card"><h2>Gemini (Google AI)</h2>${geminiCard(st.gemini, cfg.ai)}</div></div>
+  <div class="card"><h2>AI postavke</h2>${configForm("ai", cfg.ai)}
+    <p class="muted"><b>provider</b>: off = isključeno · auto = Gemma na mobitelu ako je uvezena, inače Gemini · gemini · gemma_local.<br>
+    <b>review_mode</b> (drugi pogled na tradeove): off = AI ne gleda tradeove · advisory = AI samo komentira · veto_only = AI smije samo ZAUSTAVITI trade koji je Risk Manager već odobrio, nikad ga ne može otvoriti.</p></div>`;
+};
+PAGES.ai.after = () => {
+  const log = $("#chatLog"); if (log) log.scrollTop = log.scrollHeight;
+  $("#chatForm").onsubmit = (e) => { e.preventDefault(); const q = $("#chatIn").value.trim(); if (q) askAI(q); };
+  clearInterval(S.aiTimer);
+  S.aiTimer = setInterval(async () => {
+    if (S.route !== "ai") { clearInterval(S.aiTimer); return; }
+    try { const st = await api("/api/ai/status"); const el = $("#localCard"); if (el && !el.contains(document.activeElement)) el.innerHTML = localCard(st.local); } catch {}
+  }, 3000);
+};
+async function askAI(q) {
+  const c = chatLoad(); c.push({ role: "user", text: q }); chatSave(c);
+  const log = $("#chatLog"); log.innerHTML = chatHtml() + '<div class="msg assistant"><div class="bubble typing">razmišlja…</div></div>'; log.scrollTop = log.scrollHeight;
+  $("#chatIn").value = "";
+  try {
+    const r = await post("/api/ai/chat", { message: q, history: c.slice(-7, -1) });
+    c.push({ role: "assistant", text: r.text, meta: `${PROV[r.provider] || r.provider} · ${r.model} · ${r.latency_s}s` });
+  } catch (err) { c.push({ role: "assistant", text: "⚠️ " + err.message }); }
+  chatSave(c); log.innerHTML = chatHtml(); log.scrollTop = log.scrollHeight;
+}
+async function explainAI(kind, id, title) {
+  modal(`<h3>🤖 ${esc(title)}</h3><div id="aiOut" class="bubble typing">AI analizira…</div><div class="row" style="margin-top:12px"><span class="spacer"></span><button class="btn" id="aiClose">Zatvori</button></div>`);
+  $("#aiClose").onclick = closeModal;
+  try {
+    const r = await post("/api/ai/explain", { kind, id });
+    const el = $("#aiOut"); if (el) { el.classList.remove("typing"); el.innerHTML = mdLite(r.text) + `<div class="meta">${esc(PROV[r.provider] || r.provider)} · ${esc(r.model)} · ${r.latency_s}s</div>`; }
+  } catch (err) { const el = $("#aiOut"); if (el) { el.classList.remove("typing"); el.textContent = "⚠️ " + err.message; } }
 }
 
 // ---------------------------------------------------------------- actions
@@ -758,6 +836,23 @@ const ACT = {
     if (!c) return; await post("/api/live/enable", { confirm: "ENABLE LIVE TRADING", mode: c.vals.mode }); toast("LIVE enabled.", "critical"); route();
   },
   ovl(el) { const ov = overlays(); ov[el.dataset.k] = !ov[el.dataset.k]; store.set("qt_ovl", JSON.stringify(ov), true); el.classList.toggle("on", ov[el.dataset.k]); drawChart(false); },
+  ask(el) { askAI(el.dataset.q); },
+  "chat-clear"() { chatSave([]); route(); },
+  explain(el) { explainAI(el.dataset.kind, el.dataset.id || "", el.dataset.title || "Objašnjenje"); },
+  async "ai-local"(el) {
+    const a = el.dataset.a;
+    if (a === "delete" && !(await confirmDialog({ title: "Obrisati model s mobitela?", text: "Datoteka modela u aplikaciji se briše (tvoja originalna datoteka ostaje)." }))) return;
+    if (a === "load") toast("Učitavam model u memoriju… (do minute)");
+    const st = await post(`/api/ai/local/${a}`, a === "delete" ? { confirm: true } : {});
+    const el2 = $("#localCard"); if (el2) el2.innerHTML = localCard(st);
+    toast(a === "load" ? `Model spreman (${st.backend}).` : a === "unload" ? "Memorija oslobođena." : "Model obrisan.");
+  },
+  async "ai-models"() {
+    const r = await api("/api/ai/models");
+    const cur = (S.cfg && S.cfg.ai && S.cfg.ai.gemini_model) || "auto";
+    $("#gemModels").innerHTML = `<div class="field" style="margin-top:8px"><label>Model</label><select id="gemSel"><option value="auto">auto (najnoviji flash)</option>${r.models.map((m) => `<option value="${esc(m.id)}" ${m.id === cur ? "selected" : ""}>${esc(m.display)} (${esc(m.id)})</option>`).join("")}</select></div>`;
+    $("#gemSel").onchange = async (e) => { await api("/api/config", { method: "PATCH", body: { patch: { ai: { gemini_model: e.target.value } }, note: "Gemini model" } }); S.cfg = null; toast("Model spremljen."); };
+  },
   async "alerts-read"() { await post("/api/alerts/read"); route(); },
   theme(el) { const v = el.dataset.v; if (v) document.documentElement.dataset.theme = v; else delete document.documentElement.dataset.theme; store.set("qt_theme", v, true); },
 };

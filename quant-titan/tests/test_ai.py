@@ -1,0 +1,247 @@
+import asyncio
+import json
+
+import httpx
+import pytest
+from cryptography.fernet import Fernet
+from starlette.testclient import TestClient
+
+from quanttitan.ai.assistant import Assistant, parse_review
+from quanttitan.ai.llm import GeminiProvider, GemmaLocalProvider, LLMError, LLMHub, pick_default_model
+from quanttitan.config import AIConfig, AppConfig, dump, merge_patch
+from quanttitan.core.types import Direction, Outcome
+from quanttitan.runtime.trader import Trader
+from quanttitan.security.auth import Auth
+from quanttitan.security.secrets import SecretStore
+from quanttitan.storage.db import Database
+
+KEY = "AIzaTestKey_abcdefghijklmnopqrstuvwxyz012"
+MODELS = {"models": [
+    {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
+    {"name": "models/gemini-3.1-flash", "supportedGenerationMethods": ["generateContent", "countTokens"]},
+    {"name": "models/gemini-3.5-flash-preview", "supportedGenerationMethods": ["generateContent"]},
+    {"name": "models/gemini-3.1-flash-image", "supportedGenerationMethods": ["generateContent"]},
+    {"name": "models/gemini-3.1-pro", "supportedGenerationMethods": ["generateContent"]},
+    {"name": "models/text-embedding-9", "supportedGenerationMethods": ["embedContent"]},
+]}
+
+
+def gemini_transport(seen, *, answer="Bot čeka jer nema prednosti.", first_empty=False, status=200):
+    state = {"n": 0}
+
+    def handler(req: httpx.Request):
+        seen.append(req)
+        assert KEY not in str(req.url)  # the key never travels in the URL
+        assert req.headers["x-goog-api-key"] == KEY
+        if req.url.path.endswith("/models"):
+            return httpx.Response(200, json=MODELS)
+        if status != 200:
+            return httpx.Response(status, json={"error": {"message": "quota exceeded"}})
+        state["n"] += 1
+        body = json.loads(req.content)
+        assert body["systemInstruction"]["parts"][0]["text"]
+        if first_empty and state["n"] == 1:
+            return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "plan", "thought": True}]}, "finishReason": "MAX_TOKENS"}]})
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": answer}]}, "finishReason": "STOP"}],
+                                         "usageMetadata": {"promptTokenCount": 120, "candidatesTokenCount": 15}})
+    return httpx.MockTransport(handler)
+
+
+def gem(seen, **kw):
+    return GeminiProvider(lambda: KEY, "auto", client=httpx.AsyncClient(transport=gemini_transport(seen, **kw)))
+
+
+def test_pick_default_model_prefers_newest_stable_flash():
+    ids = [{"id": m["name"].split("/")[1]} for m in MODELS["models"]]
+    assert pick_default_model(ids) == "gemini-3.1-flash"
+    assert pick_default_model([{"id": "gemini-x-pro"}]) == "gemini-x-pro"
+    assert pick_default_model([]) is None
+
+
+async def test_gemini_generate_auto_model_and_header_key():
+    seen = []
+    res = await gem(seen).generate("sys", "pitanje")
+    assert res.text.startswith("Bot čeka") and res.model == "gemini-3.1-flash" and res.output_tokens == 15
+    assert any("/models/gemini-3.1-flash:generateContent" in str(r.url) for r in seen)
+
+
+async def test_gemini_retries_when_thinking_consumed_the_budget():
+    seen = []
+    res = await gem(seen, first_empty=True).generate("sys", "q", max_tokens=200)
+    assert res.text.startswith("Bot čeka")
+    bodies = [json.loads(r.content) for r in seen if r.method == "POST"]
+    assert bodies[0]["generationConfig"]["maxOutputTokens"] == 200 and bodies[1]["generationConfig"]["maxOutputTokens"] == 800
+
+
+async def test_gemini_errors_are_readable():
+    with pytest.raises(LLMError, match="limit"):
+        await gem([], status=429).generate("s", "q")
+    with pytest.raises(LLMError, match="ključ"):
+        await GeminiProvider(lambda: None, "gemini-x").generate("s", "q")
+
+
+class FakeBridge:
+    def __init__(self, present=True, answer="Lokalni odgovor."):
+        self.present, self.answer, self.calls, self.idle = present, answer, [], None
+
+    def status(self):
+        return json.dumps({"state": "ready" if self.present else "no_model", "model_present": self.present,
+                           "model_name": "gemma-4-E2B-it.litertlm", "size_mb": 2900})
+
+    def generate(self, system, prompt, max_tokens, temperature, backend):
+        self.calls.append((system, prompt, max_tokens, temperature, backend))
+        return self.answer
+
+    def load(self, backend):
+        self.calls.append(("load", backend))
+
+    def unload(self):
+        self.calls.append(("unload",))
+
+    def deleteModel(self):
+        self.present = False
+
+    def setIdleUnloadMinutes(self, n):
+        self.idle = n
+
+
+async def test_gemma_local_via_bridge():
+    b = FakeBridge()
+    p = GemmaLocalProvider("gpu", bridge=b)
+    assert p.available and p.status()["supported"]
+    res = await p.generate("sys", "q", max_tokens=300, temperature=0.2)
+    assert res.text == "Lokalni odgovor." and res.model.startswith("gemma-4")
+    assert b.calls[-1] == ("sys", "q", 300, 0.2, "gpu")
+    assert not GemmaLocalProvider(bridge=FakeBridge(present=False)).available
+    assert GemmaLocalProvider().status()["state"] == "unsupported"  # no Android here
+
+
+def hub(provider="auto", local=None, key=None, **ai):
+    cfg = AIConfig(provider=provider, **ai)
+    return LLMHub(lambda: cfg, lambda: key, local=local or GemmaLocalProvider(bridge=FakeBridge(present=False)))
+
+
+async def test_hub_provider_selection_and_budget():
+    assert hub("off").active() is None and "isključen" in hub("off").why_unavailable()
+    h = hub("auto", local=GemmaLocalProvider(bridge=FakeBridge()), key=KEY)
+    assert h.active().name == "gemma_local"  # on-device first
+    assert hub("auto", key=KEY).active().name == "gemini"
+    assert hub("auto").active() is None
+    h2 = hub("gemma_local", local=GemmaLocalProvider(bridge=FakeBridge()), max_calls_per_minute=2)
+    await h2.complete("s", "a"); await h2.complete("s", "b")
+    with pytest.raises(LLMError, match="previše"):
+        await h2.complete("s", "c")
+    assert h2.local._bridge.idle == 10  # idle-unload setting forwarded to the phone
+
+
+async def test_hub_timeout():
+    class Slow(FakeBridge):
+        def generate(self, *a):
+            import time
+            time.sleep(1.5)
+            return "x"
+    h = hub("gemma_local", local=GemmaLocalProvider(bridge=Slow()), timeout_s=5)
+    with pytest.raises(LLMError, match="isteklo"):
+        await h.complete("s", "q", timeout=0.3)
+
+
+def test_parse_review_only_explicit_veto_counts():
+    assert parse_review('{"verdict":"VETO","reason":"režim protiv"}')["verdict"] == "VETO"
+    assert parse_review('Evo: {"verdict": "ok", "reason": "u redu"}')["verdict"] == "OK"
+    for junk in ("VETO!!!", "", '{"verdict":"MAYBE"}', "ne znam", '{"verdict": "BUY"}'):
+        assert parse_review(junk)["verdict"] == "OK"
+
+
+def make_trader(tmp_path, bridge, **ai):
+    db = Database(f"sqlite:///{tmp_path}/t.db")
+    cfg = merge_patch(AppConfig(), {"ai": {"provider": "gemma_local", **ai}})
+    db.kv_set("config", dump(cfg))
+    tr = Trader(db, SecretStore(db, Fernet.generate_key()))
+    tr.ai_hub.local = GemmaLocalProvider(bridge=bridge)
+    return tr
+
+
+def test_assistant_prompt_is_grounded_in_real_state(tmp_path):
+    b = FakeBridge()
+    tr = make_trader(tmp_path, b)
+    res = asyncio.run(tr.assistant.chat("Zašto nema tradeova?"))
+    system, prompt = b.calls[-1][0], b.calls[-1][1]
+    assert "Nikad ne izmišljaj" in system and "Ne možeš otvarati" in system
+    data = json.loads(prompt.split("PODACI (stvarno stanje bota):\n", 1)[1].split("\n\n", 1)[0])
+    assert data["racun"]["equity"] == 10000.0 and data["nacin_rada"] == "PAPER"
+    assert "Zašto nema tradeova?" in prompt and res.text == "Lokalni odgovor."
+
+
+def _decision():
+    from helpers import decision
+    d = decision(direction=Direction.LONG)
+    d.regime = "RANGE"
+    d.costs = {"total_r": 0.1}
+    return d
+
+
+@pytest.mark.parametrize("mode,answer,expect_pass", [
+    ("veto_only", '{"verdict":"VETO","reason":"trend protiv ulaza"}', False),
+    ("veto_only", '{"verdict":"OK","reason":"u redu"}', True),
+    ("veto_only", "nejasno", True),  # unclear answer never blocks or approves anything new
+    ("advisory", '{"verdict":"VETO","reason":"oprez"}', True),  # advisory only annotates
+    ("off", '{"verdict":"VETO","reason":"x"}', True),
+])
+def test_ai_review_can_only_stop_never_start(tmp_path, mode, answer, expect_pass):
+    tr = make_trader(tmp_path, FakeBridge(answer=answer), review_mode=mode)
+    d = _decision()
+    executed = []
+
+    async def fake_execute(dec):
+        executed.append(dec)
+        return True
+    tr._execute = fake_execute
+    asyncio.run(tr._handle_approved(d))
+    assert bool(executed) is expect_pass
+    if not expect_pass:
+        assert d.outcome is Outcome.REJECT and d.status == "ai_veto"
+    if mode != "off":
+        assert any("AI drugi pogled" in r for r in d.reasons)
+
+
+def test_ai_review_failure_keeps_system_decision(tmp_path):
+    class Broken(FakeBridge):
+        def generate(self, *a):
+            raise RuntimeError("native crash")
+    tr = make_trader(tmp_path, Broken(), review_mode="veto_only")
+    executed = []
+
+    async def fake_execute(dec):
+        executed.append(dec)
+        return True
+    tr._execute = fake_execute
+    d = _decision()
+    asyncio.run(tr._handle_approved(d))
+    assert executed and any("nije dostupan" in r for r in d.reasons)
+
+
+TOKEN = "device-token-for-ai-tests-0123456789"
+
+
+def test_ai_api_endpoints(tmp_path):
+    from quanttitan.api.app import create_app
+    tr = make_trader(tmp_path, FakeBridge(answer="Račun je na 10.000 USDT."))
+    app = create_app(tr, Auth(tr.db, TOKEN), autostart=False, history_dir=str(tmp_path / "h"))
+    H = {"Authorization": f"Bearer {TOKEN}"}
+    with TestClient(app) as c:
+        st = c.get("/api/ai/status", headers=H).json()
+        assert st["active"] == "gemma_local" and st["local"]["model_present"]
+        r = c.post("/api/ai/chat", headers=H, json={"message": "Kako stoji račun?", "history": [{"role": "user", "text": "bok"}]})
+        assert r.status_code == 200 and r.json()["text"].startswith("Račun") and r.json()["provider"] == "gemma_local"
+        assert c.post("/api/ai/chat", headers=H, json={"message": "  "}).status_code == 400
+        assert c.post("/api/ai/explain", headers=H, json={"kind": "day"}).status_code == 200
+        assert c.post("/api/ai/explain", headers=H, json={"kind": "trade", "id": "nope"}).status_code == 400
+        # Gemini key is stored encrypted and never echoed
+        assert c.post("/api/keys", headers=H, json={"env": "gemini", "key": KEY}).status_code == 200
+        assert KEY not in c.get("/api/keys", headers=H).text
+        assert c.get("/api/keys", headers=H).json()["gemini"]["set"]
+        assert c.post("/api/keys", headers=H, json={"env": "gemini", "key": "bad key!"}).status_code == 400
+        assert c.post("/api/ai/local/delete", headers=H, json={}).status_code == 400  # needs confirmation
+        assert c.post("/api/ai/local/delete", headers=H, json={"confirm": True}).json()["model_present"] is False
+        assert c.get("/api/ai/status", headers=H).json()["active"] is None
+        assert c.post("/api/ai/chat", json={"message": "x"}).status_code == 401

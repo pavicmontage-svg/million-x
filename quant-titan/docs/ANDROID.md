@@ -28,3 +28,21 @@ the engine — exchange-resident stops protect open positions meanwhile.
 Market data comes from `fapi.binance.com` (or the testnet). If Binance is not reachable from your location/network,
 the runtime shows "Runtime is stopped"; use paper replay or the research lab (data.binance.vision) instead. See
 LIMITATIONS.md regarding EEA availability.
+
+## AI assistant: Gemini and on-device Gemma
+Page **AI asistent** (menu → Intelligence).
+
+* **Gemma on the phone (private, offline):** tap *Odaberi .litertlm datoteku* and pick your model (e.g. Gemma 4 E2B
+  `.litertlm`). The app copies it into its private storage (it needs the size of the file plus 300 MB free) and runs it with
+  Google's LiteRT-LM runtime (`com.google.ai.edge.litertlm:litertlm-android:0.20.1`). Choose `local_backend` = `gpu` to try
+  GPU acceleration; if the phone's GPU is not supported the app falls back to the CPU automatically. The model is freed from
+  memory after `local_idle_unload_min` minutes without use. Nothing leaves the phone.
+* **Gemini (Google cloud):** paste an API key from aistudio.google.com; it is stored encrypted and sent only in the
+  `x-goog-api-key` header. `gemini_model = auto` picks the newest stable Flash model; *Popis modela* lets you choose another.
+  A compact summary of the bot's state is sent to Google with each question.
+* `provider = auto` uses Gemma when a model is imported, otherwise Gemini.
+
+What the AI may do: explain decisions, trades and research results in Croatian, answer questions grounded in the bot's real
+state, write a daily summary. Optional `review_mode`: `advisory` adds the AI's comment to each approved trade; `veto_only` lets
+the AI **stop** a trade the Risk Manager already approved. The AI can never open a trade, loosen a risk limit or change
+settings; if it is unavailable or answers ambiguously, the system's decision stands.

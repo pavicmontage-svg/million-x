@@ -54,7 +54,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+
+    packaging {
+        jniLibs { pickFirsts += listOf("**/libc++_shared.so") }
+    }
     lint {
         abortOnError = false
         checkReleaseBuilds = false
@@ -86,7 +89,13 @@ chaquopy {
     }
 }
 
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
+}
+
 dependencies {
+    // On-device LLM runtime for .litertlm models (Gemma). The model itself is imported by the user, not bundled.
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.webkit:webkit:1.12.1")
 }

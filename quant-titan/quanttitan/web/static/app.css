@@ -162,3 +162,17 @@ p.big { font-size: 15px; line-height: 1.5; margin: 4px 0 6px; }
 .ht i.p { background: var(--green); } .ht i.n { background: var(--red); }
 .hv { font: 600 13px var(--mono); min-width: 64px; text-align: right; }
 .hs { grid-column: 1 / -1; font-size: 11px; color: var(--muted); margin-top: -4px; }
+
+/* AI assistant */
+.chatlog { max-height: 52vh; overflow-y: auto; display: grid; gap: 10px; padding: 4px 2px 8px; }
+.msg { display: grid; gap: 2px; }
+.msg.user { justify-items: end; }
+.bubble { padding: 10px 12px; border-radius: 12px; background: var(--panel2); max-width: 92%; line-height: 1.5; overflow-wrap: anywhere; }
+.msg.user .bubble { background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+.msg.assistant .bubble { border-bottom-left-radius: 4px; }
+.bubble .meta, .msg .meta { font-size: 11px; color: var(--muted); margin-top: 6px; }
+.typing { color: var(--muted); font-style: italic; }
+.chips { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0; }
+.chipq { white-space: nowrap; background: var(--panel2); border: 1px solid var(--line); border-radius: 99px; padding: 6px 12px; font-size: 13px; cursor: pointer; color: var(--text); }
+.chatform { display: flex; gap: 8px; margin-top: 6px; }
+.chatform input { flex: 1; min-width: 0; }

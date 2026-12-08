@@ -28,6 +28,7 @@ Details, battery settings and signing: [docs/ANDROID.md](docs/ANDROID.md).
 | Execution | `quanttitan/execution/` | Binance signed client (algo-service conditional orders), paper exchange, idempotent order manager, protected positions, reconciliation |
 | Research lab | `quanttitan/backtest/`, `quanttitan/research/` | portfolio backtester sharing the live decision path, walk-forward, Monte Carlo, sensitivity, bootstrap, deflated Sharpe |
 | Runtime & API | `quanttitan/runtime/`, `quanttitan/api/` | live/paper loop, Starlette REST + WebSocket, auth, audit |
+| AI assistant | `quanttitan/ai/`, `android/.../LocalLlm.kt` | Gemini API and on-device Gemma (`.litertlm`, LiteRT-LM): explanations and Q&A in Croatian, optional veto-only second opinion; never trades |
 | Dashboard | `quanttitan/web/` | mobile-first control center (15 pages + engine detail pages), emergency stop |
 | Android | `android/` | Chaquopy-embedded Python, WebView, foreground service, alert notifications |
 

@@ -34,6 +34,7 @@ object Backend {
     @Synchronized
     fun start(ctx: Context): Int {
         if (port != 0 && running()) return port
+        LocalLlm.init(ctx)  // the Python side reaches the on-device model through this object
         if (!Python.isStarted()) Python.start(AndroidPlatform(ctx.applicationContext))
         val dir = File(ctx.filesDir, "qt").apply { mkdirs() }
         val mod = Python.getInstance().getModule("quanttitan.android_entry")

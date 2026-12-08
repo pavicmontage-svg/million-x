@@ -22,6 +22,8 @@ from collections import deque
 
 import numpy as np
 
+from ..ai.assistant import Assistant
+from ..ai.llm import LLMError, LLMHub
 from ..agents import ExecutionSpecialist, MarketAnalyst, PerformanceAuditor, PortfolioManager, QuantResearcher
 from ..agents.portfolio_manager import correlation_matrix
 from ..config import AppConfig, ExchangeEnv, TradingMode, dump, load, merge_patch, rescale_timeframe
@@ -77,6 +79,8 @@ class Trader:
         self.orch = Orchestrator(self.cfg, self.edge)
         self.pipeline = DecisionPipeline(self.cfg, self.engines, self.orch, self.risk, self.pm_agent, self.ex_agent, self.analyst)
         self.notifier = Notifier(self.cfg.notifications, db, secrets.get)
+        self.ai_hub = LLMHub(lambda: self.cfg.ai, lambda: self.secrets.get("gemini_api_key"))
+        self.assistant = Assistant(self, self.ai_hub)
         self.specs: dict[str, ContractSpec] = {}
         self.universe: list[dict] = []
         self.symbols: list[str] = list(self.cfg.universe.fixed_symbols)
@@ -366,7 +370,31 @@ class Trader:
                 self._alert("risk_violation", "info", f"{d.symbol}: risk veto — {'; '.join(d.risk_reasons[:2])}")
         await self._scan_pairs(close_ts)
 
+    async def _ai_review(self, d: Decision) -> bool:
+        """Optional AI second opinion on a risk-approved decision. Returns False only on an explicit AI veto
+        in ``veto_only`` mode; the AI can never turn a rejection into a trade."""
+        mode = self.cfg.ai.review_mode
+        if mode == "off" or self.ai_hub.active() is None:
+            return True
+        try:
+            rv = await self.assistant.review(d)
+        except LLMError as e:
+            d.reasons.append(f"AI pregled nije dostupan ({e}) — odluka sustava ostaje")
+            return True
+        d.reasons.append(f"AI drugi pogled ({rv['provider']}): {rv['verdict']} — {rv['reason']}")
+        if mode == "veto_only" and rv["verdict"] == "VETO":
+            d.outcome = Outcome.REJECT
+            d.status = "ai_veto"
+            d.risk_verdict = "APPROVED, AI VETO"
+            d.explanation = d.explanation + f"\nAI VETO: {rv['reason']}"
+            self._record_decision(d)
+            self._alert("risk_violation", "info", f"{d.symbol}: AI zaustavio trade — {rv['reason']}")
+            return False
+        return True
+
     async def _handle_approved(self, d: Decision) -> None:
+        if not await self._ai_review(d):
+            return
         mode = self.cfg.system.trading_mode
         if mode is TradingMode.SEMI_AUTOMATIC:
             d.status = "pending_user"

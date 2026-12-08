@@ -45,6 +45,7 @@ class MainActivity : Activity() {
             settings.setSupportMultipleWindows(false)
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
+                    if (req.url.scheme == "qtapp") { handleAppLink(req.url); return true }
                     val host = req.url.host ?: return true
                     if (host == "127.0.0.1" || host == "localhost") return false
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, req.url)) }
@@ -65,6 +66,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
+        LocalLlm.init(this)
         getSharedPreferences("qt", MODE_PRIVATE).edit().putBoolean("autostart", true).apply()
         startForegroundService(Intent(this, EngineService::class.java))
         ui.post(::waitForBackend)
@@ -90,6 +92,26 @@ class MainActivity : Activity() {
             }
         }.start()
     }
+
+    /** Actions the dashboard requests from the native side (only from our own local page). */
+    private fun handleAppLink(uri: Uri) {
+        when (uri.host) {
+            "pick-model" -> {
+                val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                runCatching { startActivityForResult(i, REQ_MODEL) }
+            }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_MODEL && resultCode == RESULT_OK) {
+            data?.data?.let { LocalLlm.importModel(this, it) }
+        }
+    }
+
+    companion object { private const val REQ_MODEL = 41 }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
