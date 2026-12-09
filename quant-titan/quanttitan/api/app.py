@@ -612,7 +612,21 @@ def create_app(trader: Trader, auth: Auth, *, autostart: bool = True, history_di
 
     @handler
     async def ai_status(request):
-        return ok(trader.ai_hub.status())
+        return ok(trader.ai_hub.status() | {"supervisor": trader.supervisor.brief()})
+
+    @handler
+    async def ai_notes(request):
+        lim = max(1, min(100, int(request.query_params.get("limit", "30"))))
+        return ok({"supervisor": trader.supervisor.brief(), "notes": trader.supervisor.recent(lim)})
+
+    @handler
+    async def ai_supervise(request):
+        """Run one supervisor check now (the "Provjeri sada" button)."""
+        ai_guard(request)
+        note = await trader.supervisor.check("manual")
+        if note is None:
+            raise ValueError(trader.supervisor.last_error or "AI nije dostupan")
+        return ok(note)
 
     @handler
     async def ai_models(request):
@@ -773,6 +787,7 @@ def create_app(trader: Trader, auth: Auth, *, autostart: bool = True, history_di
         R("/api/keys/{env}", keys_delete, methods=["DELETE"]), R("/api/live/enable", live_enable, methods=["POST"]),
         R("/api/ai/status", ai_status), R("/api/ai/models", ai_models), R("/api/ai/chat", ai_chat, methods=["POST"]),
         R("/api/ai/explain", ai_explain, methods=["POST"]), R("/api/ai/local/{action}", ai_local, methods=["POST"]),
+        R("/api/ai/notes", ai_notes), R("/api/ai/supervise", ai_supervise, methods=["POST"]),
         R("/api/alerts", alerts), R("/api/alerts/read", alerts_read, methods=["POST"]), R("/api/logs", logs),
         WebSocketRoute("/ws", ws_endpoint),
     ]

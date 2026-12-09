@@ -345,7 +345,11 @@ class AIConfig(_M):
     max_output_tokens: int = Field(1024, ge=64, le=8192)
     timeout_s: float = Field(90.0, ge=5, le=600)
     local_backend: Literal["cpu", "gpu"] = "cpu"
-    local_idle_unload_min: int = Field(10, ge=0, le=1440, description="free the on-device model after this idle time (0 = never)")
+    local_idle_unload_min: int = Field(10, ge=0, le=1440, description="free the on-device model after this idle time (0 = never); "
+                                       "ignored while the supervisor is on (the model then stays loaded)")
+    supervisor: bool = Field(True, description="AI nadzor: keep the model loaded and continuously review the bot's state")
+    supervisor_interval_min: int = Field(15, ge=2, le=240, description="minutes between routine supervisor checks "
+                                         "(trades and circuit breakers trigger an extra check within a minute)")
     review_mode: Literal["off", "advisory", "veto_only"] = "off"
     review_timeout_s: float = Field(30.0, ge=3, le=300)
     max_calls_per_minute: int = Field(20, ge=1, le=600)

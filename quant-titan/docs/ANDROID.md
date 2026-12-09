@@ -36,7 +36,8 @@ Page **AI asistent** (menu → Intelligence).
   `.litertlm`). The app copies it into its private storage (it needs the size of the file plus 300 MB free) and runs it with
   Google's LiteRT-LM runtime (`com.google.ai.edge.litertlm:litertlm-android:0.20.1`). Choose `local_backend` = `gpu` to try
   GPU acceleration; if the phone's GPU is not supported the app falls back to the CPU automatically. The model is freed from
-  memory after `local_idle_unload_min` minutes without use. Nothing leaves the phone.
+  memory after `local_idle_unload_min` minutes without use — except while the AI supervisor is on, when it stays loaded.
+  Nothing leaves the phone.
 * **Gemini (Google cloud):** paste an API key from aistudio.google.com; it is stored encrypted and sent only in the
   `x-goog-api-key` header. `gemini_model = auto` picks the newest stable Flash model; *Popis modela* lets you choose another.
   A compact summary of the bot's state is sent to Google with each question.
@@ -46,3 +47,14 @@ What the AI may do: explain decisions, trades and research results in Croatian, 
 state, write a daily summary. Optional `review_mode`: `advisory` adds the AI's comment to each approved trade; `veto_only` lets
 the AI **stop** a trade the Risk Manager already approved. The AI can never open a trade, loosen a risk limit or change
 settings; if it is unavailable or answers ambiguously, the system's decision stands.
+
+**AI nadzor (continuous supervision, on by default — `supervisor`, `supervisor_interval_min`).** While the runtime is
+running, a background task keeps the on-device model loaded (and reloads it after a restart or reboot) and reviews the
+bot's real state every `supervisor_interval_min` minutes (default 15), plus within about a minute after every trade opened
+or closed, circuit breaker or AI veto. Each review is a short note — OK / PAŽNJA / UPOZORENJE, a summary and up to four
+points — shown on the AI page and the Overview. An UPOZORENJE raises an `ai_warning` alert, which becomes a phone
+notification (at most once an hour for the same warning). Hard facts (an active circuit breaker, a loss limit ≥ 80 % used,
+a losing streak near the limit) set a minimum level the model cannot downgrade. When nothing has changed the model is not
+called again until an hourly heartbeat, to save battery and API quota. Supervision only observes; it has no way to trade
+or change settings, and its failure never affects trading. It runs after the fact, so it does not delay entries the way
+`review_mode` does. Keeping Gemma 4 E2B loaded uses about 2.5 GB of RAM and some battery for each review.

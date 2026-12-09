@@ -200,6 +200,7 @@ PAGES.overview = async () => {
     ${kpi("Trades", st.trade_count, `today ${p.trades_today}`)}
     ${kpi("Risk status", Object.keys(st.breakers).length ? '<span class="neg">BLOCKED</span>' : '<span class="pos">OK</span>', `${p.consecutive_losses} consecutive losses`)}
   </div>
+  <div class="card" id="aiOv">${aiOverview(st.ai || {}, st.ai && st.ai.last)}</div>
   ${pend.length ? `<div class="card"><h2>Awaiting your approval</h2>${pend.map((d) => `<div class="card"><div class="row">${dirPill(d.direction)}<b>${esc(d.symbol)}</b><span class="muted">${esc(d.engine)} · conf ${fmt(d.confidence, 0)} · qty ${d.qty}</span><span class="spacer"></span>
       <button class="btn small" data-act="reject" data-id="${esc(d.id)}">Reject</button><button class="btn small primary" data-act="approve" data-id="${esc(d.id)}">Approve</button></div><pre class="explain">${esc(d.explanation)}</pre></div>`).join("")}</div>` : ""}
   <div class="grid cols2">
@@ -213,6 +214,13 @@ PAGES.overview = async () => {
     <div class="card"><h2>Latest decisions</h2>${recent.length ? recent.slice(0, 4).map((d) => `<details><summary>${time(d.ts)} · ${esc(d.symbol)} · <b>${esc(d.outcome)}</b> ${d.engine ? "· " + esc(d.engine) : ""}</summary><pre class="explain">${esc(d.explanation)}</pre><button class="btn small" data-act="explain" data-kind="decision" data-id="${esc(d.id)}" data-title="Objašnjenje odluke">🤖 Objasni</button></details>`).join("") : empty("No actionable decisions yet — the bot waits for a statistical edge.")}</div>
   </div>`;
 };
+function aiOverview(sv, last) {
+  if (!sv.on) return `<div class="row"><b>🤖 AI nadzor</b><span class="muted">isključen</span><span class="spacer"></span><a class="btn small" href="#/ai">Uključi</a></div>`;
+  if (!last) return `<div class="row"><b>🤖 AI nadzor</b><span class="muted">${esc(SVSTATE[sv.state] || sv.state || "")}${sv.last_error ? " — " + esc(sv.last_error) : ""}</span><span class="spacer"></span><a class="btn small" href="#/ai">Otvori</a></div>`;
+  const [cls, label] = NSTAT[last.status] || ["", last.status];
+  return `<div class="row"><b>🤖 AI nadzor</b><span class="pill ${cls}">${label}</span><span class="muted">${ago(last.ts)}</span><span class="spacer"></span><a class="btn small" href="#/ai">Detalji</a></div>
+    <div style="margin-top:6px">${esc(last.summary)}</div>`;
+}
 PAGES.overview.after = async () => {
   const perf = await api("/api/performance").catch(() => null);
   if (perf && perf.equity.length > 1) lineChart($("#eqChart"), perf.equity.map((r) => r.ts), perf.equity.map((r) => r.equity));
@@ -755,8 +763,31 @@ function localCard(l) {
   if (!l.model_present && l.state !== "copying") h += `<p>Odaberi svoju Gemma <b>.litertlm</b> datoteku (npr. Gemma 4 E2B). Aplikacija je kopira u svoju privatnu memoriju i radi bez interneta. Slobodno: ${l.free_storage_mb} MB.</p><a class="btn primary" href="qtapp://pick-model">Odaberi .litertlm datoteku</a>`;
   if (l.model_present) h += `<div class="row" style="margin-top:8px">${l.loaded ? '<button class="btn small" data-act="ai-local" data-a="unload">Oslobodi memoriju</button>' : '<button class="btn small primary" data-act="ai-local" data-a="load">Učitaj u memoriju</button>'}
       <a class="btn small" href="qtapp://pick-model">Zamijeni model</a><button class="btn small danger" data-act="ai-local" data-a="delete">Obriši model</button></div>
-      <p class="muted">Prvo učitavanje traje do minute. Model se sam oslobađa iz memorije nakon ${l.idle_unload_min || "—"} min mirovanja.</p>`;
+      <p class="muted">Prvo učitavanje traje do minute. ${l.idle_unload_min ? `Model se sam oslobađa iz memorije nakon ${l.idle_unload_min} min mirovanja.` : "Model ostaje stalno u memoriji (AI nadzor je uključen) i sam se ponovno učita nakon restarta mobitela."}</p>`;
   return h;
+}
+const NSTAT = { OK: ["ok", "✓ Sve u redu"], PAZNJA: ["amber", "⚠ Pažnja"], UPOZORENJE: ["bad", "⛔ Upozorenje"] };
+const SVSTATE = { off: "isključen", starting: "pokreće se…", loading_model: "učitava model u memoriju…", watching: "nadzire",
+  thinking: "AI analizira stanje…", waiting_for_model: "čeka model", error: "greška", stopped: "bot nije pokrenut" };
+function ago(ms) { if (!ms) return "—"; const s = Math.round((Date.now() - ms) / 1000); return s < 60 ? `prije ${s}s` : s < 3600 ? `prije ${Math.round(s / 60)} min` : `prije ${Math.round(s / 3600)} h`; }
+function inMin(ms) { if (!ms) return "—"; const s = Math.round((ms - Date.now()) / 1000); return s <= 0 ? "uskoro" : s < 60 ? `za ${s}s` : `za ${Math.round(s / 60)} min`; }
+function noteHtml(n) {
+  const [cls, label] = NSTAT[n.status] || ["", n.status];
+  return `<div class="note ${cls}"><div class="row"><span class="pill ${cls}">${label}</span><span class="muted">${time(n.ts)} · ${n.trigger === "event" ? "nakon događaja" : n.trigger === "manual" ? "ručno" : "redovna provjera"}</span></div>
+    <div class="nsum">${esc(n.summary)}</div>${(n.points || []).length ? `<ul>${n.points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
+    ${(n.events || []).length ? `<div class="muted">Događaji: ${n.events.map(esc).join(" · ")}</div>` : ""}
+    <div class="muted small">${esc(PROV[n.provider] || n.provider || "")} · ${n.latency_s ?? "—"}s</div></div>`;
+}
+function supervisorCard(sv, notes) {
+  if (!sv.on) return `<p><span class="pill">isključen</span> AI nadzor ne prati trgovanje.</p>
+    <button class="btn primary" data-act="sv-on">Uključi stalni AI nadzor</button>`;
+  const cls = sv.state === "error" || sv.state === "waiting_for_model" ? "bad" : sv.state === "watching" || sv.state === "thinking" ? "ok" : "";
+  return `<p><span class="pill ${cls}">● ${esc(SVSTATE[sv.state] || sv.state)}</span> ${sv.provider ? esc(PROV[sv.provider] || sv.provider) : ""}
+    · zadnja provjera ${ago(sv.last_check_ms)} · sljedeća ${inMin(sv.next_check_ms)}</p>
+    ${sv.last_error && sv.state !== "watching" ? `<div class="banner amber" style="font-weight:500">${esc(sv.last_error)}</div>` : ""}
+    <div class="row"><button class="btn small primary" data-act="sv-now">Provjeri sada</button><span class="spacer"></span><button class="btn small" data-act="sv-off">Isključi nadzor</button></div>
+    <div class="notes">${notes.length ? notes.slice(0, 12).map(noteHtml).join("") : '<div class="muted">Prva procjena stiže za minutu-dvije nakon pokretanja.</div>'}</div>
+    <p class="muted">AI stalno prati bota: redovno svakih ${sv.interval_min} min i odmah nakon svakog otvorenog/zatvorenog tradea ili circuit breakera. Kod upozorenja dobiješ obavijest na mobitel. Samo promatra — ne može otvarati ni zatvarati tradeove.</p>`;
 }
 function geminiCard(g, ai) {
   return `<p><span class="pill ${g.key_set ? "ok" : ""}">${g.key_set ? "ključ spremljen (šifrirano)" : "nema ključa"}</span> model: <b>${esc(ai.gemini_model)}</b></p>
@@ -768,8 +799,10 @@ function geminiCard(g, ai) {
 PAGES.ai = async () => {
   const st = await api("/api/ai/status");
   const cfg = await getCfg();
+  const nt = await api("/api/ai/notes?limit=12").catch(() => ({ notes: [] }));
   return `<h1>AI asistent ${st.active ? `<span class="pill ok">${esc(PROV[st.active] || st.active)}</span>` : '<span class="pill bad">nije aktivan</span>'}</h1>
   ${st.active ? "" : `<div class="banner amber">${esc(st.reason || "")}${st.provider === "off" && (st.gemini.key_set || (st.local && st.local.model_present)) ? ' <button class="btn small primary" data-act="ai-enable">Uključi AI</button>' : ""}</div>`}
+  <div class="card"><h2>AI nadzor trgovanja</h2><div id="svCard">${supervisorCard(st.supervisor, nt.notes)}</div></div>
   <div class="card"><div id="chatLog" class="chatlog">${chatHtml()}</div>
     <div class="chips">${QUICK.map((q) => `<button class="chipq" data-act="ask" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>
     <form id="chatForm" class="chatform"><input id="chatIn" placeholder="Pitaj bota…" autocomplete="off" maxlength="2000"><button class="btn primary" type="submit">Pošalji</button></form>
@@ -778,6 +811,7 @@ PAGES.ai = async () => {
     <div class="card"><h2>Gemini (Google AI)</h2>${geminiCard(st.gemini, cfg.ai)}</div></div>
   <div class="card"><h2>AI postavke</h2>${configForm("ai", cfg.ai)}
     <p class="muted"><b>provider</b>: off = isključeno · auto = Gemma na mobitelu ako je uvezena, inače Gemini · gemini · gemma_local.<br>
+    <b>supervisor</b>: stalni AI nadzor (model ostaje u memoriji) · <b>supervisor_interval_min</b>: koliko često AI redovno provjerava stanje.<br>
     <b>review_mode</b> (drugi pogled na tradeove): off = AI ne gleda tradeove · advisory = AI samo komentira · veto_only = AI smije samo ZAUSTAVITI trade koji je Risk Manager već odobrio, nikad ga ne može otvoriti.</p></div>`;
 };
 PAGES.ai.after = () => {
@@ -786,7 +820,11 @@ PAGES.ai.after = () => {
   clearInterval(S.aiTimer);
   S.aiTimer = setInterval(async () => {
     if (S.route !== "ai") { clearInterval(S.aiTimer); return; }
-    try { const st = await api("/api/ai/status"); const el = $("#localCard"); if (el && !el.contains(document.activeElement)) el.innerHTML = localCard(st.local); } catch {}
+    try {
+      const st = await api("/api/ai/status"); const el = $("#localCard"); if (el && !el.contains(document.activeElement)) el.innerHTML = localCard(st.local);
+      S.aiTick = (S.aiTick || 0) + 1;
+      if (S.aiTick % 3 === 0) { const nt = await api("/api/ai/notes?limit=12"); const sc = $("#svCard"); if (sc) sc.innerHTML = supervisorCard(nt.supervisor, nt.notes); }
+    } catch {}
   }, 3000);
 };
 async function askAI(q) {
@@ -844,6 +882,17 @@ const ACT = {
   ask(el) { askAI(el.dataset.q); },
   async "ai-enable"() { await api("/api/config", { method: "PATCH", body: { patch: { ai: { provider: "auto" } }, note: "AI uključen" } }); S.cfg = null; toast("AI uključen (auto: Gemma na mobitelu, inače Gemini)."); route(); },
   "chat-clear"() { chatSave([]); route(); },
+  async "sv-now"(el) {
+    el.disabled = true; el.textContent = "AI analizira…";
+    try { const n = await post("/api/ai/supervise", {}); toast(`AI nadzor: ${n.summary}`, n.status === "UPOZORENJE" ? "warning" : "info", 8000); }
+    catch (e) { toast(e.message, "warning"); }
+    if (S.route === "ai") route();
+  },
+  async "sv-on"() { await api("/api/config", { method: "PATCH", body: { patch: { ai: { supervisor: true } }, note: "AI nadzor uključen" } }); S.cfg = null; toast("AI nadzor uključen."); route(); },
+  async "sv-off"() {
+    if (!(await confirmDialog({ title: "Isključiti AI nadzor?", text: "AI tada više ne prati trgovanje, a model se oslobađa iz memorije nakon mirovanja." }))) return;
+    await api("/api/config", { method: "PATCH", body: { patch: { ai: { supervisor: false } }, note: "AI nadzor isključen" } }); S.cfg = null; toast("AI nadzor isključen."); route();
+  },
   explain(el) { explainAI(el.dataset.kind, el.dataset.id || "", el.dataset.title || "Objašnjenje"); },
   async "ai-local"(el) {
     const a = el.dataset.a;
@@ -934,7 +983,11 @@ function connectWS(delay = 1000) {
   ws.onmessage = (ev) => {
     let m; try { m = JSON.parse(ev.data); } catch { return; }
     if (m.type === "status") { S.status = m.data; updateBadges(m.data); }
-    if (m.type === "alert") toast(`${m.data.kind}: ${m.data.message}`, m.data.severity, m.data.severity === "critical" ? 12000 : 6000);
+    if (m.type === "ai_note") {
+      if (m.data.status !== "OK") toast(`AI nadzor: ${m.data.summary}`, m.data.status === "UPOZORENJE" ? "warning" : "info", 9000);
+      const ov = $("#aiOv"); if (ov) ov.innerHTML = aiOverview({ on: true }, m.data);
+    }
+    if (m.type === "alert" && m.data.kind !== "ai_warning") toast(`${m.data.kind}: ${m.data.message}`, m.data.severity, m.data.severity === "critical" ? 12000 : 6000);
   };
 }
 function updateBadges(st) {

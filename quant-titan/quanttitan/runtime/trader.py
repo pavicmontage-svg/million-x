@@ -24,6 +24,7 @@ import numpy as np
 
 from ..ai.assistant import Assistant
 from ..ai.llm import LLMError, LLMHub
+from ..ai.supervisor import AISupervisor
 from ..agents import ExecutionSpecialist, MarketAnalyst, PerformanceAuditor, PortfolioManager, QuantResearcher
 from ..agents.portfolio_manager import correlation_matrix
 from ..config import AppConfig, ExchangeEnv, TradingMode, dump, load, merge_patch, rescale_timeframe
@@ -81,6 +82,7 @@ class Trader:
         self.notifier = Notifier(self.cfg.notifications, db, secrets.get)
         self.ai_hub = LLMHub(lambda: self.cfg.ai, lambda: self.secrets.get("gemini_api_key"))
         self.assistant = Assistant(self, self.ai_hub)
+        self.supervisor = AISupervisor(self)
         self.specs: dict[str, ContractSpec] = {}
         self.universe: list[dict] = []
         self.symbols: list[str] = list(self.cfg.universe.fixed_symbols)
@@ -124,6 +126,8 @@ class Trader:
         self.db.execute("INSERT INTO breaker_events (ts, event, name, reason) VALUES (?,?,?,?)", (now_ms(), event, b.name, b.reason))
         kind = {"DAILY_LOSS": "daily_loss_limit", "WEEKLY_LOSS": "weekly_loss_limit", "EMERGENCY_STOP": "emergency_stop"}.get(b.name, "circuit_breaker")
         self._alert(kind, "critical" if event == "trip" else "info", f"circuit breaker {b.name} {event}: {b.reason}")
+        if event == "trip" and getattr(self, "supervisor", None):
+            self.supervisor.event(f"aktiviran circuit breaker {b.name}: {b.reason}")
 
     @property
     def venue(self) -> str:
@@ -140,6 +144,8 @@ class Trader:
         await self._init_market()
         self._tasks = [asyncio.create_task(self._guard(self.feed.run(), "feed")),
                        asyncio.create_task(self._guard(self._housekeeping(), "housekeeping"))]
+        if not isinstance(self.feed, ReplayFeed):
+            self._tasks.append(asyncio.create_task(self._supervise()))
         if not isinstance(self.feed, ReplayFeed):
             self._tasks.append(asyncio.create_task(self._guard(self._universe_loop(), "universe")))
         self._alert("system", "info", f"runtime started: mode {self.cfg.system.trading_mode.value}, venue {self.venue}")
@@ -161,6 +167,18 @@ class Trader:
             log.exception("task %s crashed", name)
             self._alert("exchange_failure" if name != "feed" else "websocket_failure", "critical", f"{name} task crashed: {e}")
             self.risk.breakers.safe_state(f"{name} task crashed")
+
+    async def _supervise(self) -> None:
+        """AI supervision runs beside trading; its failure must never trip a breaker or stop the bot."""
+        while self.running:
+            try:
+                await self.supervisor.run()
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                log.exception("ai supervisor crashed")
+                self.supervisor.last_error = f"nadzor se ponovno pokreće: {e}"[:300]
+                await asyncio.sleep(30)
 
     async def _build_venue(self) -> None:
         venue = self.venue
@@ -318,6 +336,7 @@ class Trader:
             self.edge.record(tr.engine, tr.setup, tr.direction, tr.r_multiple, src)
         kind = "stop_loss" if "stop" in tr.exit_reason else "take_profit" if "take_profit" in tr.exit_reason else "trade_closed"
         self._alert(kind, "info", f"{tr.symbol} {tr.direction} {tr.engine} closed ({tr.exit_reason}): {tr.net_pnl:+.2f} USDT, {tr.r_multiple:+.2f}R")
+        self.supervisor.event(f"zatvoren trade {tr.symbol} {tr.direction} ({tr.engine}, izlaz {tr.exit_reason}): {tr.net_pnl:+.2f} USDT, {tr.r_multiple:+.2f}R")
         self._broadcast({"type": "trade", "data": tr.to_dict()})
 
     # ------------------------------------------------------------------ decisions
@@ -389,6 +408,7 @@ class Trader:
             d.explanation = d.explanation + f"\nAI VETO: {rv['reason']}"
             self._record_decision(d)
             self._alert("risk_violation", "info", f"{d.symbol}: AI zaustavio trade — {rv['reason']}")
+            self.supervisor.event(f"AI veto na {d.symbol}: {rv['reason']}")
             return False
         return True
 
@@ -422,6 +442,8 @@ class Trader:
             self.pf.positions = self.pos.positions
             self._alert("trade_opened", "info", f"{d.symbol} {d.direction.value} {p.qty:g} @ {p.entry_price:.6g} via {d.engine} "
                         f"(stop {p.stop:.6g}, risk {d.risk_usdt:.2f} USDT)")
+            self.supervisor.event(f"otvoren trade {d.symbol} {d.direction.value} ({d.engine}/{d.setup}) ulaz {p.entry_price:.6g}, "
+                                  f"stop {p.stop:.6g}, rizik {d.risk_usdt:.2f} USDT")
         return bool(p)
 
     async def approve_pending(self, decision_id: str) -> dict:
@@ -670,7 +692,7 @@ class Trader:
                      "errors": self.feed.state.errors if self.feed else 0},
             "pending_decisions": [d.to_dict() | {"approval": None} for d in self.pending_user.values()],
             "trade_count": len(trades), "active_engines": [n for n, e in self.engines.items() if e.enabled],
-            "pairs_open": list(self.pairs_open),
+            "pairs_open": list(self.pairs_open), "ai": self.supervisor.brief(),
         }
 
     def agents_report(self) -> dict:

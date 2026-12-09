@@ -78,12 +78,20 @@ class EngineService : Service() {
                     val breakers = st.optJSONObject("breakers")?.keys()?.asSequence()?.toList().orEmpty()
                     val eq = pf?.optDouble("equity") ?: 0.0
                     val mode = "${st.optString("mode")}·${st.optString("venue")}"
-                    when {
+                    val ai = st.optJSONObject("ai")
+                    val aiTxt = when {
+                        ai == null || !ai.optBoolean("on") -> ""
+                        ai.optJSONObject("last")?.optString("status") == "UPOZORENJE" -> " · AI: upozorenje"
+                        !ai.isNull("provider") && ai.optString("provider").isNotEmpty() -> " · AI nadzor ✓"
+                        else -> " · AI čeka model"
+                    }
+                    val base = when {
                         !st.optBoolean("running") -> "Runtime stopped · $mode · open the app to start"
                         breakers.isNotEmpty() -> "BLOCKED (${breakers.joinToString()}) · $mode · equity %.2f".format(eq)
                         st.optBoolean("paused") -> "Paused · $mode · equity %.2f".format(eq)
                         else -> "Running · $mode · equity %.2f · ${pf?.optInt("positions") ?: 0} pos".format(eq)
                     }
+                    base + aiTxt
                 }
             }
             update(text)
@@ -108,7 +116,7 @@ class EngineService : Service() {
             if (!notify) continue
             val ch = if (sev == "critical") CH_CRIT else CH_ALERT
             val n = NotificationCompat.Builder(this, ch).setSmallIcon(R.drawable.ic_stat)
-                .setContentTitle(kind.replace('_', ' ').uppercase())
+                .setContentTitle(if (kind == "ai_warning") "AI NADZOR" else kind.replace('_', ' ').uppercase())
                 .setContentText(a.optString("message"))
                 .setStyle(NotificationCompat.BigTextStyle().bigText(a.optString("message")))
                 .setContentIntent(openApp()).setAutoCancel(true).build()

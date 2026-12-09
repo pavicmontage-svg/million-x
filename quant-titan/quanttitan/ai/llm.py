@@ -258,7 +258,8 @@ class LLMHub:
         self.gemini.model = c.gemini_model
         self.gemini.timeout = c.timeout_s
         self.local.backend = c.local_backend
-        self.local.configure(c.local_idle_unload_min)
+        # while the AI supervisor is watching, the on-device model must stay in memory
+        self.local.configure(0 if (c.supervisor and c.provider in ("auto", "gemma_local")) else c.local_idle_unload_min)
         return c
 
     def active(self):

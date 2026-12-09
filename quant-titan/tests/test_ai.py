@@ -131,7 +131,10 @@ async def test_hub_provider_selection_and_budget():
     await h2.complete("s", "a"); await h2.complete("s", "b")
     with pytest.raises(LLMError, match="previše"):
         await h2.complete("s", "c")
-    assert h2.local._bridge.idle == 10  # idle-unload setting forwarded to the phone
+    assert h2.local._bridge.idle == 0  # AI supervisor on (default): the model stays loaded
+    h3 = hub("gemma_local", local=GemmaLocalProvider(bridge=FakeBridge()), supervisor=False)
+    h3.active()
+    assert h3.local._bridge.idle == 10  # without supervision the idle-unload setting is forwarded
 
 
 async def test_hub_timeout():
@@ -266,3 +269,122 @@ def test_saving_key_or_loading_model_switches_ai_on(tmp_path):
         tr.update_config({"ai": {"provider": "gemini"}}, "test")  # an explicit choice is never overridden
         r = c.post("/api/keys", headers=H, json={"env": "gemini", "key": KEY})
         assert r.json()["ai_provider"] == "gemini"
+
+
+# ---------------------------------------------------------------------- AI supervisor
+from quanttitan.ai import supervisor as sup_mod  # noqa: E402
+from quanttitan.ai.supervisor import parse_note, rule_floor  # noqa: E402
+
+OK_NOTE = '{"status": "OK", "sazetak": "Bot čeka priliku, rizik je nizak.", "tocke": ["Nema otvorenih pozicija"]}'
+
+
+def test_parse_note_is_lenient():
+    n = parse_note("Evo procjene: " + OK_NOTE + " hvala")
+    assert n["status"] == "OK" and n["parsed"] and n["points"] == ["Nema otvorenih pozicija"]
+    assert parse_note('{"status": "pažnja", "sazetak": "x", "tocke": "jedna"}')["status"] == "PAZNJA"
+    assert parse_note('{"status": "SUPER", "sazetak": "x"}')["status"] == "PAZNJA"  # unknown → look closer
+    n = parse_note("UPOZORENJE: dnevni gubitak je blizu limita.")
+    assert n["status"] == "UPOZORENJE" and not n["parsed"] and "dnevni" in n["summary"]
+    assert parse_note("Sve je u redu.")["status"] == "OK"
+
+
+def test_rule_floor_never_hides_hard_facts():
+    assert rule_floor({}) == ("OK", [])
+    lvl, facts = rule_floor({"aktivni_circuit_breakeri": {"SAFE_STATE": "podaci kasne"}})
+    assert lvl == "UPOZORENJE" and "SAFE_STATE" in facts[0]
+    lvl, facts = rule_floor({"rizik": {"daily_loss_pct": 1.7, "daily_limit_pct": 2.0}})
+    assert lvl == "PAZNJA" and "dnevnog" in facts[0]
+    assert rule_floor({"rizik": {"daily_loss_pct": 2.0, "daily_limit_pct": 2.0}})[0] == "UPOZORENJE"
+    assert rule_floor({"rizik": {"consecutive_losses": 4, "max_consecutive_losses": 5}})[0] == "PAZNJA"
+
+
+async def test_supervisor_checks_skips_when_unchanged_and_reacts_to_events(tmp_path):
+    b = FakeBridge(answer=OK_NOTE)
+    tr = make_trader(tmp_path, b)
+    sv = tr.supervisor
+    assert sv.enabled and tr.status()["ai"]["on"]
+    n = await sv.check("interval")
+    assert n["status"] == "OK" and n["provider"] == "gemma_local" and "čeka" in n["summary"]
+    assert "NADZORNIK" in b.calls[-1][0] and "PODACI" in b.calls[-1][1]
+    calls = len(b.calls)
+    assert await sv.check("interval") is None and len(b.calls) == calls  # nothing new → no model call
+    sv.event("zatvoren trade BTCUSDT LONG: -12.00 USDT")
+    n2 = await sv.check("event")
+    assert len(b.calls) == calls + 1 and n2["events"] == ["zatvoren trade BTCUSDT LONG: -12.00 USDT"]
+    assert "zatvoren trade" in b.calls[-1][1] and not sv.events
+    assert [x["id"] for x in sv.recent()] == [n2["id"], n["id"]]
+    assert tr.status()["ai"]["last"]["summary"] == n2["summary"]
+    # notes survive a restart
+    tr2 = Trader(tr.db, tr.secrets)
+    assert len(tr2.supervisor.notes) == 2
+
+
+async def test_supervisor_warning_floor_and_alert(tmp_path):
+    tr = make_trader(tmp_path, FakeBridge(answer=OK_NOTE))  # the model says OK…
+    tr.risk.breakers.safe_state("market data stale for all symbols")
+    n = await tr.supervisor.check("manual")
+    assert n["status"] == "UPOZORENJE" and "SAFE_STATE" in n["points"][0]  # …the facts say otherwise
+    alerts = [a for a in tr.db.alerts(50) if a["kind"] == "ai_warning"]
+    assert len(alerts) == 1 and alerts[0]["severity"] == "warning"
+    await tr.supervisor.check("manual")  # same warning again: no second notification within the hour
+    assert len([a for a in tr.db.alerts(50) if a["kind"] == "ai_warning"]) == 1
+
+
+async def test_supervisor_unavailable_and_failure_are_harmless(tmp_path):
+    class Broken(FakeBridge):
+        def generate(self, *a):
+            raise RuntimeError("OOM")
+    tr = make_trader(tmp_path, Broken())
+    tr.supervisor.event("otvoren trade")
+    assert await tr.supervisor.check("event") is None
+    assert tr.supervisor.state == "error" and "OOM" in tr.supervisor.last_error
+    assert list(tr.supervisor.events)  # the event is kept for the next check
+    tr.update_config({"ai": {"provider": "off"}}, "test")
+    assert not tr.supervisor.enabled and tr.supervisor.brief()["state"] == "off"
+    tr.update_config({"ai": {"provider": "gemma_local", "supervisor": False}}, "test")
+    assert not tr.supervisor.enabled
+
+
+async def test_supervisor_loop_warm_up_and_event(tmp_path, monkeypatch):
+    monkeypatch.setattr(sup_mod, "EVENT_DEBOUNCE_S", 0)
+    monkeypatch.setattr(sup_mod, "MIN_EVENT_GAP_S", 0)
+
+    class Cold(FakeBridge):
+        def status(self):
+            d = json.loads(super().status())
+            d["loaded"] = any(c[0] == "load" for c in self.calls)
+            return json.dumps(d)
+    b = Cold(answer=OK_NOTE)
+    tr = make_trader(tmp_path, b, provider="auto")
+    tr.supervisor.hub.local._bridge = b
+    task = asyncio.create_task(tr.supervisor.run())
+    for _ in range(50):
+        await asyncio.sleep(0.02)
+        if ("load", "cpu") in b.calls:
+            break
+    assert ("load", "cpu") in b.calls  # model loaded at start, no waiting for the first question
+    tr.supervisor.event("aktiviran circuit breaker DAILY_LOSS")
+    for _ in range(100):
+        await asyncio.sleep(0.02)
+        if tr.supervisor.notes:
+            break
+    task.cancel()
+    assert tr.supervisor.notes and tr.supervisor.notes[-1]["trigger"] == "event"
+    assert tr.supervisor.next_check_ms > 0
+
+
+def test_supervisor_api(tmp_path):
+    from quanttitan.api.app import create_app
+    tr = make_trader(tmp_path, FakeBridge(answer=OK_NOTE))
+    app = create_app(tr, Auth(tr.db, TOKEN), autostart=False, history_dir=str(tmp_path / "h"))
+    H = {"Authorization": f"Bearer {TOKEN}"}
+    with TestClient(app) as c:
+        assert c.get("/api/ai/status", headers=H).json()["supervisor"]["on"]
+        n = c.post("/api/ai/supervise", headers=H, json={}).json()
+        assert n["status"] == "OK" and n["trigger"] == "manual"
+        r = c.get("/api/ai/notes", headers=H).json()
+        assert r["notes"][0]["id"] == n["id"] and r["supervisor"]["last"]["status"] == "OK"
+        assert c.get("/api/status", headers=H).json()["ai"]["last"]["summary"] == n["summary"]
+        tr.update_config({"ai": {"provider": "off"}}, "test")
+        assert c.post("/api/ai/supervise", headers=H, json={}).status_code == 400
+        assert c.get("/api/ai/notes").status_code == 401
